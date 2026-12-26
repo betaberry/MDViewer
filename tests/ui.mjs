@@ -615,13 +615,18 @@ try {
   await chooseSave('interval')
   await seconds.fill('1')
   await apply()
-  await append('待保存')
-  // Turning off auto-save in a second window must also cancel the first window's timer.
+  // Prepare the change before starting the one-second timer. Background pages
+  // can throttle the animation frames that Playwright waits for before a click.
+  await page.bringToFront()
   await hit('settings')
   const peerMode=page.locator('#dialog select[name=autoSave]')
   assert.equal(await peerMode.inputValue(),'interval')
   await peerMode.selectOption('off')
+  await auto.bringToFront()
+  await append('待保存')
+  await page.bringToFront()
   await finishSettings('apply')
+  await auto.bringToFront()
   await auto.waitForTimeout(1150)
   assert.equal(files.get(autoPath),'原文甲乙丙丁戊')
   await openPrefs()
