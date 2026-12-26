@@ -40,7 +40,7 @@ namespace MDViewer {
             try {
                 uint flags; dlg.GetOptions(out flags);
                 dlg.SetOptions(flags | 0x20u | 0x40u | 0x800u | 0x8u);
-                dlg.SetTitle("打开 Markdown 文件夹");
+                dlg.SetTitle(Program.Tr("打开 Markdown 文件夹","Open Markdown Folder"));
                 if (dlg.Show(handle)!=0) return null;
                 dlg.GetResult(out selected);
                 string path; selected.GetDisplayName(0x80058000u,out path);

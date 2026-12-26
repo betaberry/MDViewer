@@ -1,4 +1,5 @@
 import {icon} from './icons.js'
+import {tr} from './i18n.js'
 
 // Only a static <img> crosses the document boundary. Never inject diagram markup
 // into the editor or bind handlers declared by a Markdown file.
@@ -15,12 +16,14 @@ function renderOne(source,dark) {
       if(worker===renderer) worker=null
       reject(new Error(message))
     }
-    const timer=setTimeout(()=>fail('绘制超过 10 秒，请尝试简化图表。'),10000)
-    renderer.onerror=()=>fail('无法启动本地 Mermaid 组件。')
-    renderer.onmessageerror=()=>fail('图表数据读取失败。')
+    const timer=setTimeout(()=>fail(tr('绘制超过 10 秒，请尝试简化图表。','Rendering took more than 10 seconds. Try simplifying the diagram.')),10000)
+    renderer.onerror=()=>fail(tr('无法启动本地 Mermaid 组件。','Could not start the local Mermaid renderer.'))
+    renderer.onmessageerror=()=>fail(tr('图表数据读取失败。','Could not read the diagram data.'))
     renderer.onmessage=({data})=>{
       clearTimeout(timer)
-      if(data.error) reject(new Error(data.error))
+      if(data.errorCode==='dimensions') reject(new Error(tr('图表尺寸无效','Invalid diagram dimensions.')))
+      else if(data.errorCode==='size') reject(new Error(tr('图表过大，请拆分后重试。','Diagram too large. Split it into smaller diagrams.')))
+      else if(data.error) reject(new Error(data.error))
       else resolve(data)
     }
     renderer.postMessage({source,dark})
@@ -28,8 +31,8 @@ function renderOne(source,dark) {
 }
 
 function diagram(source,dark){
-  if(!source.trim()) return Promise.reject(new Error('请在 mermaid 代码块中输入图表。'))
-  if(source.length>50000) return Promise.reject(new Error('图表超过 50,000 字符，请拆分后重试。'))
+  if(!source.trim()) return Promise.reject(new Error(tr('请在 mermaid 代码块中输入图表。','Enter a diagram in the Mermaid code block.')))
+  if(source.length>50000) return Promise.reject(new Error(tr('图表超过 50,000 字符，请拆分后重试。','Diagram exceeds 50,000 characters. Split it into smaller diagrams.')))
   const key=(dark?'D':'L')+source
   const saved=cached.get(key)
   if(saved){
@@ -55,7 +58,7 @@ function diagram(source,dark){
 function enlarge(image) {
   const panel=document.createElement('dialog')
   panel.className='diagram-viewer'
-  panel.setAttribute('aria-label','Mermaid 图表')
+  panel.setAttribute('aria-label',tr('Mermaid 图表','Mermaid diagram'))
   const scroller=document.createElement('div')
   const copy=image.cloneNode()
   const controls=document.createElement('section')
@@ -78,11 +81,11 @@ function enlarge(image) {
     return btn
   }
   controls.append('Mermaid')
-  button('缩小','Minus',()=>resize(zoom/1.25)).className='end'
-  const scale=button('原始大小','',()=>resize(1))
-  button('放大','Plus',()=>resize(zoom*1.25))
-  button('适应窗口','',()=>resize(Math.min((scroller.clientWidth-44)/+image.getAttribute('width'),(scroller.clientHeight-44)/+image.getAttribute('height'))))
-  button('关闭','X',()=>panel.close())
+  button(tr('缩小','Zoom out'),'Minus',()=>resize(zoom/1.25)).className='end'
+  const scale=button(tr('原始大小','Actual size'),'',()=>resize(1))
+  button(tr('放大','Zoom in'),'Plus',()=>resize(zoom*1.25))
+  button(tr('适应窗口','Fit to window'),'',()=>resize(Math.min((scroller.clientWidth-44)/+image.getAttribute('width'),(scroller.clientHeight-44)/+image.getAttribute('height'))))
+  button(tr('关闭','Close'),'X',()=>panel.close())
   panel.onclose=()=>panel.remove()
   panel.onclick=e=>{if(e.target===panel)panel.close()}
   panel.showModal()
@@ -95,7 +98,7 @@ function errorBox(source,message) {
   const title=document.createElement('strong')
   const detail=document.createElement('div')
   const raw=document.createElement('pre')
-  title.textContent='Mermaid 图表未能绘制'
+  title.textContent=tr('Mermaid 图表未能绘制','Could not render the Mermaid diagram')
   detail.textContent=message
   raw.textContent=source
   note.append(title,detail,raw)
@@ -109,12 +112,12 @@ export async function drawDiagram(box,raw,{view,output=false}={}) {
   attached.set(box,job)
   box.classList.add('diagram')
   box.dataset.state='loading'
-  if(!box.firstChild) box.textContent='正在绘制图表…'
+  if(!box.firstChild) box.textContent=tr('正在绘制图表…','Rendering diagram…')
   try {
     const data=await diagram(source,dark)
     if(attached.get(box)!==job) return
     const img=new Image(data.width,data.height)
-    img.alt='Mermaid 图表'
+    img.alt=tr('Mermaid 图表','Mermaid diagram')
     img.src=data.url
     await img.decode()
     if(attached.get(box)!==job) return
@@ -125,13 +128,13 @@ export async function drawDiagram(box,raw,{view,output=false}={}) {
       zoom.className='diagram-zoom'
       zoom.innerHTML=icon('Maximize',15)
       zoom.type='button'
-      zoom.title='放大查看图表'
+      zoom.title=tr('放大查看图表','Enlarge diagram')
       zoom.setAttribute('aria-label',zoom.title)
       zoom.onmousedown=e=>{e.preventDefault();e.stopPropagation()}
       zoom.onclick=e=>{e.stopPropagation();enlarge(img)}
       box.append(zoom)
       if(!view){
-        img.title='放大查看图表'
+        img.title=zoom.title
         img.onclick=()=>enlarge(img)
       }
     }

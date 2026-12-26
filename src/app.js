@@ -1,4 +1,5 @@
 import {EditorView} from '@codemirror/view'
+import {bindLabels,getLanguage,setLanguage,tr} from './i18n.js'
 import {call, send, get, put} from './bridge.js'
 import {recover, snapshot, clearDraft} from './recovery.js'
 import {autoSaveModes,createAutoSave,timed,validSeconds} from './autosave.js'
@@ -13,13 +14,15 @@ import {largeDocument,refreshLive} from './live.js'
 import {createEditor, format, undoDepth, redoDepth, searchFor, closeSearchPanel, selected, insert, insertBlock} from './editor.js'
 import {$, say, fail, hideMenu, popup, modal, languageDialog, tablePicker, ask, formats, buildTools, Sidebar} from './ui.js'
 
+setLanguage(get('language','zh-CN'))
+let updateLabels, nativeLanguage
 const tabs=[]
 const prefs={side:true,sideWidth:246,theme:'vscode',zoom:100,width:810,font:'sans',line:1.85,...get('settings',{})}
 // Keep file-write preferences separate from frequently updated window settings.
 function readAutoSave(){
   const {autoSave,autoSaveSeconds}=get('autoSave',{})
   return {
-    autoSave:autoSaveModes.some(([mode])=>mode===autoSave)?autoSave:'off',
+    autoSave:autoSaveModes().some(([mode])=>mode===autoSave)?autoSave:'off',
     autoSaveSeconds:validSeconds(autoSaveSeconds)?autoSaveSeconds:3
   }
 }
@@ -47,13 +50,14 @@ function showTheme(){
   const changed=root.dataset.scheme!==(dark?'dark':'light')
   root.dataset.theme=theme
   root.dataset.scheme=dark?'dark':'light'
-  if(changed){
-    send('appearance',{dark})
-    refreshDiagrams($('stage'))
+  if(changed || nativeLanguage!==getLanguage()){
+    nativeLanguage=getLanguage()
+    send('appearance',{dark,language:nativeLanguage})
   }
+  if(changed) refreshDiagrams($('stage'))
   const toggle=doButton('theme')
   toggle.innerHTML=icon(dark?'Sun':'Moon')
-  toggle.title=dark?'切换浅色模式':'切换深色模式'
+  toggle.title=dark?tr('切换浅色模式','Switch to light mode'):tr('切换深色模式','Switch to dark mode')
   toggle.setAttribute('aria-label',toggle.title)
 }
 function applyPrefs(){
@@ -75,19 +79,21 @@ function status(){
   const view=t.view, {doc,selection}=view.state, {head,from,to}=selection.main
   const line=doc.lineAt(head)
   const reader=t.mode==='read'
-  $('cursor').textContent=reader?'阅读模式':'行 '+line.number+'，列 '+(head-line.from+1)
-  $('words').textContent=(from!==to && !reader?'已选 '+(to-from)+' / ':'')+(t.words??0).toLocaleString('zh-CN')+' 字'
+  $('cursor').textContent=reader?tr('阅读模式','Reading mode'):tr('行 ','Ln ')+line.number+tr('，列 ',', Col ')+(head-line.from+1)
+  const count=t.words??0
+  $('words').textContent=(from!==to && !reader?tr('已选 ','Selected ')+(to-from)+' / ':'')+
+    count.toLocaleString(getLanguage())+tr(' 字',count===1?' word':' words')
   $('encoding').textContent=t.encoding
   $('eol').textContent=t.eol
   const automatic=savePrefs.autoSave!=='off'
   const paused=automatic && t.dirty && t.path && (!t.saved || t.autoError || t.changed || t.dismissed)
-  const label=t.saving?'正在保存…':paused?'自动保存暂停':t.dirty?'未保存':t.lastAutoSave?'已自动保存':t.path?'已保存':'新文档'
+  const label=t.saving?tr('正在保存…','Saving…'):paused?tr('自动保存暂停','Auto-save paused'):t.dirty?tr('未保存','Unsaved'):t.lastAutoSave?tr('已自动保存','Auto-saved'):t.path?tr('已保存','Saved'):tr('新文档','New document')
   $('saved').innerHTML=icon(t.dirty?'FilePenLine':t.path?'CircleCheck':'FileText',14)+label
   $('saved').classList.toggle('warn',t.dirty)
-  $('saved').title=paused?(t.autoError || '请按 Ctrl+S 确认保存，之后恢复自动保存。'):
-    t.path || (automatic?'按 Ctrl+S 选择保存位置后启用自动保存。':'保存文档  Ctrl+S')
+  $('saved').title=paused?(t.autoError || tr('请按 Ctrl+S 确认保存，之后恢复自动保存。','Press Ctrl+S to confirm the save and resume auto-save.')):
+    t.path || (automatic?tr('按 Ctrl+S 选择保存位置后启用自动保存。','Press Ctrl+S to choose a file before auto-save starts.'):tr('保存文档  Ctrl+S','Save document  Ctrl+S'))
   const type=/^\s*(#{1,6})(?:\s|$)/.exec(line.text)
-  $('type').textContent=type?'标题 '+type[1].length:'正文'
+  $('type').textContent=type?tr('标题 ','H')+type[1].length:tr('正文','Normal')
   doButton('undo').disabled=undoDepth(view.state)===0
   doButton('redo').disabled=redoDepth(view.state)===0
   for(const [cmd,re] of [['task',/^\s*[-+*] \[[ xX]\]/],['ordered',/^\s*\d+[.)] /],['quote',/^\s*>/],['bullet',/^\s*[-+*] (?!\[[ xX]\])/]]){
@@ -96,7 +102,7 @@ function status(){
   if (!reader) sidebar.highlight(line.number)
   $('changed').hidden=!t.changed
   if(t.changed){
-    $('change-text').textContent=t.changed==='missing'?'原文件已被移动或删除。':'文件已在其他程序中更改。当前编辑内容已保留。'
+    $('change-text').textContent=t.changed==='missing'?tr('原文件已被移动或删除。','The original file was moved or deleted.'):tr('文件已在其他程序中更改。当前编辑内容已保留。','Another app changed this file. Your edits are still here.')
     doButton('reload').hidden=t.changed==='missing'
   }
   const dirty=tabs.some(x=>x.dirty)
@@ -112,7 +118,8 @@ function refreshTabs(){
     tab.setAttribute('role','tab')
     tab.setAttribute('aria-selected',String(t===current))
     tab.title=t.path||t.name
-    tab.innerHTML=icon('FileText',16)+'<span class="cut">'+escape(t.name)+'</span><button title="关闭标签页  Ctrl+W" aria-label="关闭标签页">'+icon('X',14)+'</button>'
+    const closeLabel=tr('关闭标签页','Close tab')
+    tab.innerHTML=icon('FileText',16)+'<span class="cut">'+escape(t.name)+'</span><button title="'+closeLabel+'  Ctrl+W" aria-label="'+closeLabel+'">'+icon('X',14)+'</button>'
     tab.onclick=()=>switchTo(t)
     tab.onauxclick=e=>{if(e.button===1) closeTab(t).catch(fail)}
     tab.querySelector('button').onclick=e=>{e.stopPropagation();closeTab(t).catch(fail)}
@@ -121,9 +128,9 @@ function refreshTabs(){
       switchTo(t)
       // Switching rebuilds the tab strip and may scroll the selected tab into view.
       const activeTab=$('tabs').querySelector('.tab.active')
-      popup(activeTab,[['save','保存','Save','Ctrl+S'],['saveAs','另存为…','FilePenLine','Ctrl+Shift+S'],
-        ['reveal','在文件夹中显示','FolderSearch','',!t.path],['copy-path','复制文件路径','ClipboardCopy','',!t.path],null,
-        ['close','关闭标签页','X','Ctrl+W']],run)
+      popup(activeTab,[['save',tr('保存','Save'),'Save','Ctrl+S'],['saveAs',tr('另存为…','Save as…'),'FilePenLine','Ctrl+Shift+S'],
+        ['reveal',tr('在文件夹中显示','Show in folder'),'FolderSearch','',!t.path],['copy-path',tr('复制文件路径','Copy file path'),'ClipboardCopy','',!t.path],null,
+        ['close',tr('关闭标签页','Close tab'),'X','Ctrl+W']],run)
     }
     $('tabs').append(tab)
   }
@@ -144,7 +151,7 @@ function scheduleDraft(t) {
   clearTimeout(t.draftTimer)
   if(!t.dirty){clearDraft(t.id).catch(fail);return}
   t.draftTimer=setTimeout(()=>{
-    if(t.dirty && tabs.includes(t)) snapshot(t).catch(()=>say('暂时无法保存恢复草稿，请及时按 Ctrl+S 保存。',true))
+    if(t.dirty && tabs.includes(t)) snapshot(t).catch(()=>say(tr('暂时无法保存恢复草稿，请及时按 Ctrl+S 保存。','Cannot save a recovery draft. Press Ctrl+S to save your work.'),true))
   },450)
 }
 function modified(t) {
@@ -212,8 +219,8 @@ function fillReader(t){
   for(const code of article.querySelectorAll('pre > code')){
     const button=document.createElement('button')
     button.className='copy-code'
-    button.innerHTML=icon('ClipboardCopy',15)+'复制'
-    button.onclick=()=>call('clipboard',{text:code.textContent}).then(()=>say('已复制代码')).catch(fail)
+    button.innerHTML=icon('ClipboardCopy',15)+tr('复制','Copy')
+    button.onclick=()=>call('clipboard',{text:code.textContent}).then(()=>say(tr('已复制代码','Code copied'))).catch(fail)
     code.parentNode.append(button)
   }
   t.reader.replaceChildren(article)
@@ -244,7 +251,7 @@ function showMode(t){
 function setMode(t,mode){
   if(t.mode===mode) return
   if(mode==='edit' && largeDocument(t.view.state.doc)){
-    say('较大的文件使用源码模式，可切换到阅读视图。')
+    say(tr('较大的文件使用源码模式，可切换到阅读视图。','Large files open in Source mode. You can switch to Read mode.'))
     mode='source'
   }
   const old=t.mode
@@ -299,6 +306,7 @@ function discard(t) {
   t.view.destroy()
   t.container.remove()
 }
+function untitledName(number){return tr('未命名 ','Untitled ')+number+'.md'}
 function addTab(data={},recovered=false,replace=null){
   const disposable=replace || (!recovered && current && !current.path && !current.dirty && !current.view.state.doc.length && data.path ? current:null)
   let idx=tabs.length
@@ -312,8 +320,9 @@ function addTab(data={},recovered=false,replace=null){
   reader.hidden=true
   container.append(reader)
   $('stage').append(container)
+  const untitled=(!data.name && !data.path)?++blank:null
   const t={
-    id:data.id || crypto.randomUUID(),path:data.path || '',name:data.name || leaf(data.path) || ('未命名 '+(++blank)+'.md'),
+    id:data.id || crypto.randomUUID(),path:data.path || '',untitled,name:data.name || leaf(data.path) || untitledName(untitled),
     stamp:data.stamp || '',initial:data.text || '',encoding:data.encoding || 'UTF-8',eol:data.eol || 'CRLF',
     mode:'edit',dirty:recovered,reader,container
   }
@@ -332,7 +341,7 @@ function addTab(data={},recovered=false,replace=null){
   tabs.splice(idx,0,t)
   info(t)
   switchTo(t,!t.path && !recovered)
-  if(t.mode==='source') say('较大的文件已使用源码模式打开。')
+  if(t.mode==='source') say(tr('较大的文件已使用源码模式打开。','Opened this large file in Source mode.'))
   return t
 }
 async function openPath(path){
@@ -358,7 +367,7 @@ async function openSet(data){
 }
 async function reload(t){
   if(!t.path) return
-  if(t.dirty && await ask('重新加载？','尚未保存的修改将被磁盘上的内容替换。',[['cancel','取消',true],['reload','重新加载']])!=='reload') return
+  if(t.dirty && await ask(tr('重新加载？','Reload file?'),tr('尚未保存的修改将被磁盘上的内容替换。','Reloading replaces your unsaved edits with the version on disk.'),[['cancel',tr('取消','Cancel'),true],['reload',tr('重新加载','Reload')]])!=='reload') return
   const data=await call('read',{path:t.path})
   const mode=t.mode
   const next=addTab(data,false,t)
@@ -370,7 +379,7 @@ async function save(t,saveAs=false,automatic=false){
     if(!tabs.includes(t)) return false
     if(!t.dirty && !saveAs) return ok
   }
-  if(!t.dirty && t.path && !saveAs && !t.changed){ say('文档已保存');return true }
+  if(!t.dirty && t.path && !saveAs && !t.changed){ say(tr('文档已保存','Document saved'));return true }
   // Leave the pending timer in place if a Save As dialog is cancelled.
   const operation=async()=>{
     const snapshot=t.view.state.doc
@@ -382,11 +391,11 @@ async function save(t,saveAs=false,automatic=false){
       if(result.status==='conflict'){
         if(!r.saveAs) t.changed=result.stamp
         if(automatic){
-          if(t!==current) say('「'+t.name+'」有外部更改，已暂停自动保存。',true)
+          if(t!==current) say(tr('「'+t.name+'」有外部更改，已暂停自动保存。','Auto-save paused because “'+t.name+'” changed on disk.'),true)
           return false
         }
-        const choice=await ask('磁盘上的文件已变化',result.stamp==='missing'?'原文件已被移动或删除。要按原路径重新创建，还是另存一份？':'其他程序修改了「'+t.name+'」。另存为可以保留两个版本。',
-          [['cancel','取消'],['overwrite',result.stamp==='missing'?'重新创建':'覆盖原文件'],['copy','另存为',true]])
+        const choice=await ask(tr('磁盘上的文件已变化','File changed on disk'),result.stamp==='missing'?tr('原文件已被移动或删除。要按原路径重新创建，还是另存一份？','The original file was moved or deleted. Recreate it at the same path or save a copy?'):tr('其他程序修改了「'+t.name+'」。另存为可以保留两个版本。','Another app changed “'+t.name+'”. Choose Save as to keep both versions.'),
+          [['cancel',tr('取消','Cancel')],['overwrite',result.stamp==='missing'?tr('重新创建','Recreate'):tr('覆盖原文件','Overwrite')],['copy',tr('另存为','Save as'),true]])
         if(!choice) return false
         r.saveAs=choice==='copy'
         if(!r.saveAs) r.stamp=result.stamp
@@ -418,8 +427,8 @@ async function save(t,saveAs=false,automatic=false){
   try {
     t.saving=operation().catch(error=>{
       if(!automatic) throw error
-      t.autoError=error.message || '写入失败'
-      say('「'+t.name+'」自动保存暂停。'+t.autoError+' 请按 Ctrl+S 重试。',true)
+      t.autoError=error.message || tr('写入失败','Could not write the file.')
+      say(tr('「'+t.name+'」自动保存暂停。'+t.autoError+' 请按 Ctrl+S 重试。','Auto-save paused for “'+t.name+'”. '+t.autoError+' Press Ctrl+S to retry.'),true)
       return false
     })
     status()
@@ -430,7 +439,7 @@ async function permitClose(t) {
   if(t.saving) await t.saving
   if(!t.dirty) return true
   switchTo(t)
-  const choice=await ask('保存对「'+t.name+'」的更改？','选择不保存会丢弃这份文档尚未保存的更改。',[['cancel','取消'],['discard','不保存'],['save','保存',true]])
+  const choice=await ask(tr('保存对「'+t.name+'」的更改？','Save changes to “'+t.name+'”?'),tr('选择不保存会丢弃这份文档尚未保存的更改。','If you don’t save, your changes to this document will be lost.'),[['cancel',tr('取消','Cancel')],['discard',tr('不保存','Don’t save')],['save',tr('保存','Save'),true]])
   if (choice==='save') return save(t)
   return choice==='discard'
 }
@@ -504,13 +513,13 @@ const cleanLabel=s=>s.replace(/[[\]\\\n]/g,' ')
 const cleanUrl=s=>s.replaceAll(' ','%20').replaceAll('(','%28').replaceAll(')','%29').replace(/[\n\r]/g,'')
 async function pasteImage(t,file){
   if(!t.path){
-    const choice=await ask('保存笔记后插入截图','截图会存入笔记旁边的同名 .assets 文件夹，文档中只保留相对路径。',[['cancel','取消'],['save','先保存',true]])
+    const choice=await ask(tr('保存笔记后插入截图','Save this note before inserting a screenshot'),tr('截图会存入笔记旁边的同名 .assets 文件夹，文档中只保留相对路径。','The screenshot will go in a matching .assets folder beside the note. The document will use a relative path.'),[['cancel',tr('取消','Cancel')],['save',tr('先保存','Save first'),true]])
     if(!choice || !await save(t)) return
   }
-  if(file.size>16*1024*1024) throw new Error('截图超过 16 MB。')
+  if(file.size>16*1024*1024) throw new Error(tr('截图超过 16 MB。','The screenshot exceeds 16 MB.'))
   const encoded=await dataURL(file)
   const url=await call('pasteImage',{path:t.path,text:encoded.split(',')[1]})
-  if(tabs.includes(t)) insert(t.view,'![截图]('+cleanUrl(url)+')')
+  if(tabs.includes(t)) insert(t.view,tr('![截图](','![Screenshot](')+cleanUrl(url)+')')
 }
 async function codeLanguage({view,at,language}){
   const t=current, doc=view.state.doc
@@ -521,15 +530,15 @@ async function codeLanguage({view,at,language}){
   if(!input || input.language.trim()===language) return
   const to=at+language.length
   const value=input.language.trim() || (doc.sliceString(to,doc.lineAt(to).to).trim()?'text':'')
-  if(/[\s\x60~]/.test(value)) return say('请输入一个语言名称，例如 python。',true)
+  if(/[\s\x60~]/.test(value)) return say(tr('请输入一个语言名称，例如 python。','Enter a language name such as python.'),true)
   view.dispatch({changes:{from:at,to,insert:value},userEvent:'input.language'})
 }
 async function linkDialog(t){
   const value=selected(t.view)
-  const input=await modal('插入链接',
-    '<label>文字<input type="text" name="label" value="'+escape(value)+'" placeholder="链接标题"></label>'+
-    '<label>地址<input type="text" name="href" placeholder="https:// 或相对路径"></label>',
-    [['cancel','取消'],['ok','插入',true]],value?'[name=href]':'[name=label]')
+  const input=await modal(tr('插入链接','Insert link'),
+    '<label>'+tr('文字','Text')+'<input type="text" name="label" value="'+escape(value)+'" placeholder="'+tr('链接标题','Link text')+'"></label>'+
+    '<label>'+tr('地址','Address')+'<input type="text" name="href" placeholder="'+tr('https:// 或相对路径','https:// or relative path')+'"></label>',
+    [['cancel',tr('取消','Cancel')],['ok',tr('插入','Insert'),true]],value?'[name=href]':'[name=label]')
   if(input?.href) insert(t.view,'['+cleanLabel(input.label||input.href)+']('+cleanUrl(input.href.trim())+')')
 }
 async function printOrExport(t,print){
@@ -551,17 +560,17 @@ async function printOrExport(t,print){
         img.src=await dataURL(await response.blob())
       } catch {
         missing++
-        img.replaceWith(document.createTextNode('['+(img.alt||'未找到本地图片')+']'))
+        img.replaceWith(document.createTextNode('['+(img.alt||tr('未找到本地图片','Local image not found'))+']'))
       }
     }
   }
   const css=await call('styles')
   const name=t.name.replace(/\.[^.]+$/,'')
   const text=exportPage(name,node.innerHTML,css)
-  if(text.length>36*1024*1024) throw new Error('嵌入图片后文件较大，请减少图片后再次导出。')
+  if(text.length>36*1024*1024) throw new Error(tr('嵌入图片后文件较大，请减少图片后再次导出。','The embedded images make the file too large. Remove some images and try again.'))
   const path=await call('export',{name:name+'.html',path:t.path,text})
   node.replaceChildren()
-  if(path) say('已导出 '+leaf(path)+(missing?'，有 '+missing+' 张本地图片无法读取。':''))
+  if(path) say(tr('已导出 ','Exported ')+leaf(path)+(missing?tr('，有 '+missing+' 张本地图片无法读取。','. Unreadable local images: '+missing):''))
 }
 function updateAutoSave(next,applyPending){
   Object.assign(savePrefs,next)
@@ -572,32 +581,65 @@ function updateAutoSave(next,applyPending){
   }
   status()
 }
+function changeLanguage(value){
+  if(value===getLanguage()) return
+  setLanguage(value)
+  hideMenu()
+  closeImagePath()
+  $('toast').hidden=true
+  updateLabels()
+  buildTools()
+  showTheme()
+  for(const t of tabs){
+    if(!t.path && t.untitled) t.name=untitledName(t.untitled)
+    t.view.changeLanguage()
+    if(t.mode==='read'){
+      const top=t.reader.scrollTop
+      fillReader(t)
+      t.reader.scrollTop=top
+    }
+  }
+  sidebar.changeLanguage()
+  if(current) sidebar.headings(current.headings || [],goLine)
+  refreshTabs()
+}
 async function settings(){
-  const initial={...savePrefs}
+  const initial={...savePrefs,language:getLanguage()}
   const option=(key,label,options,selected=prefs[key])=>'<label>'+label+'<select name="'+key+'">'+options.map(([id,title])=>'<option value="'+id+'"'+(selected===id?' selected':'')+'>'+title+'</option>').join('')+'</select></label>'
-  const choice=modal('偏好设置',
-    '<div class="preferences">'+themePicker(prefs.theme)+
-    option('font','正文字体',[['sans','无衬线 · 微软雅黑'],['serif','衬线 · 宋体'],['mono','等宽 · Consolas']])+
-    option('width','正文宽度',[[680,'紧凑'],[810,'标准'],[990,'宽松'],[5000,'适应窗口']])+
-    option('line','行距',[[1.6,'紧凑'],[1.85,'标准'],[2.1,'宽松']])+
-    '<section class="save-settings">'+option('autoSave','自动保存',autoSaveModes,initial.autoSave)+
-    '<label id="save-time"><span></span><span class="seconds"><input name="autoSaveSeconds" type="number" min="1" max="3600" step="1" required value="'+initial.autoSaveSeconds+'">秒</span></label>'+
+  const choice=modal(tr('偏好设置','Settings'),
+    '<div class="preferences">'+
+    option('language',tr('界面语言 / Language','Language / 界面语言'),[['zh-CN','简体中文'],['en','English']],initial.language)+
+    themePicker(prefs.theme)+
+    option('font',tr('正文字体','Text font'),[['sans',tr('无衬线 · 微软雅黑','Sans serif · Microsoft YaHei')],['serif',tr('衬线 · 宋体','Serif · SimSun')],['mono',tr('等宽 · Consolas','Monospace · Consolas')]])+
+    option('width',tr('正文宽度','Text width'),[[680,tr('紧凑','Compact')],[810,tr('标准','Standard')],[990,tr('宽松','Spacious')],[5000,tr('适应窗口','Fit window')]])+
+    option('line',tr('行距','Line spacing'),[[1.6,tr('紧凑','Compact')],[1.85,tr('标准','Standard')],[2.1,tr('宽松','Spacious')]])+
+    '<section class="save-settings">'+option('autoSave',tr('自动保存','Auto-save'),autoSaveModes(),initial.autoSave)+
+    '<label id="save-time"><span></span><span class="seconds"><input name="autoSaveSeconds" type="number" min="1" max="3600" step="1" required value="'+initial.autoSaveSeconds+'">'+tr('秒','sec')+'</span></label>'+
     '<p id="save-hint" aria-live="polite"></p></section></div>',
-    [['cancel','取消'],['apply','应用',true]])
+    [['cancel',tr('取消','Cancel')],['apply',tr('应用','Apply'),true]])
   $('themes').onchange=showTheme
-  const {autoSave,autoSaveSeconds}=$('dialog').querySelector('form').elements
+  const {autoSave,autoSaveSeconds,language}=$('dialog').querySelector('form').elements
+  language.onchange=()=>{
+    const en=language.value==='en'
+    $('dialog').querySelector('[value=apply]').textContent=en?'Apply':'应用'
+    $('dialog').querySelector('[value=cancel]').textContent=en?'Cancel':'取消'
+  }
   function updateSaveOptions(){
     const mode=autoSave.value
     $('save-time').hidden=autoSaveSeconds.disabled=!timed(mode)
-    $('save-time').firstChild.textContent=mode==='delay'?'等待时间':'保存间隔'
-    $('save-hint').textContent=autoSaveModes.find(([id])=>id===mode)[2]+
-      (mode==='off'?'':' 新文档和恢复的草稿需先按 Ctrl+S 保存一次。')
+    $('save-time').firstChild.textContent=mode==='delay'?tr('等待时间','Delay'):tr('保存间隔','Save interval')
+    $('save-hint').textContent=autoSaveModes().find(([id])=>id===mode)[2]+
+      (mode==='off'?'':tr(' 新文档和恢复的草稿需先按 Ctrl+S 保存一次。',' Press Ctrl+S once for new notes and recovered drafts.'))
   }
   autoSave.onchange=updateSaveOptions
   updateSaveOptions()
   const result=await choice
   if(!result) return showTheme()
   Object.assign(prefs,{theme:result.theme,font:result.font,width:+result.width,line:+result.line})
+  if(result.language!==initial.language){
+    put('language',result.language)
+    changeLanguage(result.language)
+  }
   applyPrefs()
   const seconds=validSeconds(+result.autoSaveSeconds)?+result.autoSaveSeconds:initial.autoSaveSeconds
   if(result.autoSave!==initial.autoSave || seconds!==initial.autoSaveSeconds){
@@ -606,10 +648,10 @@ async function settings(){
   }
 }
 async function about(){
-  const choice=await modal('MDViewer 1.3.2',
-    '<p>适用于 Windows 的本地 Markdown 编辑器。</p><p>点击文字即可编辑。按 Ctrl + / 查看源码，按 Ctrl + Shift + V 切换到阅读视图。</p>',
-    [['licenses','第三方许可'],['guide','打开示例笔记'],['cancel','关闭',true]])
-  if(choice?.action==='licenses') await modal('第三方许可','<pre>'+escape(await call('licenses'))+'</pre>',[['cancel','关闭',true]])
+  const choice=await modal('MDViewer 1.4.0',
+    tr('<p>适用于 Windows 的本地 Markdown 编辑器。</p><p>点击文字即可编辑。按 Ctrl + / 查看源码，按 Ctrl + Shift + V 切换到阅读视图。</p>','<p>A local Markdown editor for Windows.</p><p>Click text to edit it. Press Ctrl + / to view the source or Ctrl + Shift + V to switch to reading mode.</p>'),
+    [['licenses',tr('第三方许可','Third-party licenses')],['guide',tr('打开示例笔记','Open examples')],['cancel',tr('关闭','Close'),true]])
+  if(choice?.action==='licenses') await modal(tr('第三方许可','Third-party licenses'),'<pre>'+escape(await call('licenses'))+'</pre>',[['cancel',tr('关闭','Close'),true]])
   if(choice?.action==='guide'){
     await sidebar.load(examples)
     await openPath(fileId(examples,'开始使用.md'))
@@ -617,18 +659,18 @@ async function about(){
 }
 function more(anchor){
   popup(anchor,[
-    ['new','新建文档','FilePlus2','Ctrl+N'],['open','打开文档…','FolderOpen','Ctrl+O'],['folder','打开文件夹…','FolderPlus','Ctrl+Shift+O'],
-    null,['save','保存','Save','Ctrl+S'],['saveAs','另存为…','FilePenLine','Ctrl+Shift+S'],
-    ['export','导出 HTML…','FileOutput'],['print','打印 / 导出 PDF…','Printer','Ctrl+P'],
-    ['reveal','在文件夹中显示','FolderSearch','',!current.path],
-    null,['search','查找与替换','Search','Ctrl+F'],['focus','专注模式','Maximize','F11'],['settings','偏好设置','Settings2','Ctrl+,'],
-    null,['help','快捷键','Keyboard','F1'],['about','关于 MDViewer','Info']
+    ['new',tr('新建文档','New document'),'FilePlus2','Ctrl+N'],['open',tr('打开文档…','Open file…'),'FolderOpen','Ctrl+O'],['folder',tr('打开文件夹…','Open folder…'),'FolderPlus','Ctrl+Shift+O'],
+    null,['save',tr('保存','Save'),'Save','Ctrl+S'],['saveAs',tr('另存为…','Save as…'),'FilePenLine','Ctrl+Shift+S'],
+    ['export',tr('导出 HTML…','Export HTML…'),'FileOutput'],['print',tr('打印 / 导出 PDF…','Print / Save as PDF…'),'Printer','Ctrl+P'],
+    ['reveal',tr('在文件夹中显示','Show in folder'),'FolderSearch','',!current.path],
+    null,['search',tr('查找与替换','Find and replace'),'Search','Ctrl+F'],['focus',tr('专注模式','Focus mode'),'Maximize','F11'],['settings',tr('偏好设置','Settings'),'Settings2','Ctrl+,'],
+    null,['help',tr('快捷键','Keyboard shortcuts'),'Keyboard','F1'],['about',tr('关于 MDViewer','About MDViewer'),'Info']
   ],run)
 }
 function formatMenu(anchor){
-  const hidden=formats.filter(x=>Array.isArray(x) && x[0]!=='format-menu' && !doButton(x[0]).offsetWidth)
+  const hidden=formats().filter(x=>Array.isArray(x) && x[0]!=='format-menu' && !doButton(x[0]).offsetWidth)
   popup(anchor,[...hidden.map(x=>x.slice(0,4)),...(hidden.length?[null]:[]),
-    ['mermaid','Mermaid 图表','Workflow'],['inline','行内代码','Code','Ctrl+E'],['math','行内公式','Radical'],['equation','公式块','Radical'],['rule','分隔线','SeparatorHorizontal']
+    ['mermaid',tr('Mermaid 图表','Mermaid diagram'),'Workflow'],['inline',tr('行内代码','Inline code'),'Code','Ctrl+E'],['math',tr('行内公式','Inline math'),'Radical'],['equation',tr('公式块','Math block'),'Radical'],['rule',tr('分隔线','Horizontal rule'),'SeparatorHorizontal']
   ],id=>perform(id,anchor))
 }
 function setZoom(delta){
@@ -672,21 +714,21 @@ async function perform(id,anchor=doButton(id)){
     case 'help': await openPath(fileId(examples,'快捷键.md'));break
     case 'export':case 'print': await printOrExport(t,id==='print');break
     case 'reveal': if(t.path) await call('reveal',{path:t.path}); break
-    case 'copy-path': if(t.path){await call('clipboard',{text:t.path});say('已复制路径')}break
+    case 'copy-path': if(t.path){await call('clipboard',{text:t.path});say(tr('已复制路径','Path copied'))}break
     case 'smaller':case 'larger':case 'reset':setZoom(id==='reset'?0:id==='larger'?10:-10);break
     case 'more':more(anchor);break
     case 'encoding':case 'eol': {
       const options=id==='eol'?['CRLF','LF','CR']:['UTF-8','UTF-8 BOM','UTF-16 LE','UTF-16 BE','GB18030']
       popup(anchor,options.map(o=>[o,o,t[id]===o?'Check':'']),option=>{
         t[id]=option;modified(t)
-        if(t.dirty) say('下次保存将使用 '+option)
+        if(t.dirty) say(tr('下次保存将使用 ','Next save will use ')+option)
       })
       break
     }
-    case 'heading':popup(anchor,Array.from({length:7},(_,i)=>['h'+i,i?'标题 '+i:'正文',i?':H'+i:'AlignJustify','Ctrl+'+i]),run);break
+    case 'heading':popup(anchor,Array.from({length:7},(_,i)=>['h'+i,i?tr('标题 ','Heading ')+i:tr('正文','Normal'),i?':H'+i:'AlignJustify','Ctrl+'+i]),run);break
     case 'format-menu':formatMenu(anchor);break
     case 'mermaid': {
-      const source=selected(v) || 'flowchart LR\n    A[开始] --> B[编写笔记] --> C[完成]'
+      const source=selected(v) || tr('flowchart LR\n    A[开始] --> B[编写笔记] --> C[完成]','flowchart LR\n    A[Start] --> B[Write a note] --> C[Done]')
       const fence=String.fromCharCode(96).repeat(Math.max(3,...Array.from(source.matchAll(/^\s*(\x60+)/gm),m=>m[1].length+1)))
       const block=fence+'mermaid\n'+source+'\n'+fence
       insertBlock(v,block,block.length+1)
@@ -752,11 +794,11 @@ function contextMenu(e) {
   const view=t.view, reader=t.mode==='read'
   const text=reader?window.getSelection().toString():selected(view)
   const sel=view.state.selection.main
-  const copy=['copy','复制','ClipboardCopy','Ctrl+C',!text]
-  const items=reader?[copy,['select-all','全选','AlignJustify','Ctrl+A'],null,['edit','返回编辑','PenLine'],['print','打印 / 导出 PDF…','Printer','Ctrl+P']]:
-    [['undo','撤销','Undo2','Ctrl+Z',!undoDepth(view.state)],['redo','重做','Redo2','Ctrl+Y',!redoDepth(view.state)],null,
-    ['cut','剪切','Scissors','Ctrl+X',!text],copy,['paste','粘贴','ClipboardPaste','Ctrl+V'],['select-all','全选','AlignJustify','Ctrl+A'],null,
-    ['link','插入链接','Link','Ctrl+K'],['image','插入图片','Image'],['search','查找与替换','Search','Ctrl+F']]
+  const copy=['copy',tr('复制','Copy'),'ClipboardCopy','Ctrl+C',!text]
+  const items=reader?[copy,['select-all',tr('全选','Select all'),'AlignJustify','Ctrl+A'],null,['edit',tr('返回编辑','Back to editing'),'PenLine'],['print',tr('打印 / 导出 PDF…','Print / Save as PDF…'),'Printer','Ctrl+P']]:
+    [['undo',tr('撤销','Undo'),'Undo2','Ctrl+Z',!undoDepth(view.state)],['redo',tr('重做','Redo'),'Redo2','Ctrl+Y',!redoDepth(view.state)],null,
+    ['cut',tr('剪切','Cut'),'Scissors','Ctrl+X',!text],copy,['paste',tr('粘贴','Paste'),'ClipboardPaste','Ctrl+V'],['select-all',tr('全选','Select all'),'AlignJustify','Ctrl+A'],null,
+    ['link',tr('插入链接','Insert link'),'Link','Ctrl+K'],['image',tr('插入图片','Insert image'),'Image'],['search',tr('查找与替换','Find and replace'),'Search','Ctrl+F']]
   popup({top:e.clientY,left:e.clientX,bottom:e.clientY},items,async id=>{
     if(t!==current) return
     if(id==='copy' || id==='cut'){
@@ -769,7 +811,7 @@ function contextMenu(e) {
         const buffer=Uint8Array.from(atob(payload.image),ch=>ch.charCodeAt(0))
         await pasteImage(t,new Blob([buffer],{type:'image/png'}))
       } else if(payload?.text) insert(view,payload.text.replace(/\r\n?/g,'\n'))
-      else say('剪贴板中没有可粘贴的文字或图片。')
+      else say(tr('剪贴板中没有可粘贴的文字或图片。','The clipboard contains no text or images to paste.'))
     } else if(id==='select-all'){
       if(reader) window.getSelection().selectAllChildren(t.reader.firstChild)
       else {view.dispatch({selection:{anchor:0,head:view.state.doc.length}});view.focus()}
@@ -789,7 +831,7 @@ function events(){
     e.preventDefault()
     gridDialog(grid,r,c).then(result=>{
       if(!result?.changed || !tabs.includes(t)) return
-      if(view.state.doc.sliceString(from,to)!==original) return say('表格已变化，请重新编辑。',true)
+      if(view.state.doc.sliceString(from,to)!==original) return say(tr('表格已变化，请重新编辑。','The table has changed. Open it again to edit.'),true)
       view.dispatch({changes:{from,to,insert:result.text},userEvent:'input.table'})
     }).catch(fail)
   })
@@ -828,12 +870,18 @@ function events(){
     if(!e.dataTransfer.types.includes('Files')) return
     e.preventDefault();e.stopPropagation()
     call('drop',{},Array.from(e.dataTransfer.files)).then(data=>{
-      if(!data.folder && !data.paths.length) say('请拖入 Markdown 文件或文件夹。')
+      if(!data.folder && !data.paths.length) say(tr('请拖入 Markdown 文件或文件夹。','Drop a Markdown file or folder here.'))
       return openSet(data)
     }).catch(fail)
   },true)
   window.addEventListener('storage',e=>{
     if(e.key==='mdv.autoSave') updateAutoSave(readAutoSave(),false)
+    if(e.key==='mdv.language'){
+      const sync=()=>changeLanguage(get('language','zh-CN'))
+      const dialog=document.querySelector('dialog[open]')
+      if(dialog) dialog.addEventListener('close',sync,{once:true})
+      else sync()
+    }
   })
   window.addEventListener('blur',()=>{
     if(!booting && !quitting && !current?.saving && !$('dialog').open) current?.autoSave.trigger('switch')
@@ -846,14 +894,18 @@ function events(){
   narrow.addEventListener('change',applyPrefs)
 }
 async function start(){
-  hydrate();buildTools();applyPrefs()
+  hydrate()
+  updateLabels=bindLabels()
+  updateLabels()
+  buildTools()
+  applyPrefs()
   sidebar=new Sidebar(openPath,run)
   events()
   const data=await call('init')
   examples=data.examples
   const folder=data.folder || get('folder',examples)
   try{await sidebar.load(folder)}catch{await sidebar.load(examples).catch(fail)}
-  const lost=await recover().catch(()=>{say('恢复草稿不可用，请手动保存文档。',true);return []})
+  const lost=await recover().catch(()=>{say(tr('恢复草稿不可用，请手动保存文档。','Draft recovery is unavailable. Save your documents manually.'),true);return []})
   let restored=0
   for(const draft of lost){
     let disk=null
@@ -864,13 +916,13 @@ async function start(){
     if(!disk || tabs.some(t=>key(t.path)===key(draft.path))){
       draft.path=''
       draft.stamp=''
-      draft.name='恢复 - '+draft.name
+      draft.name=tr('恢复 - ','Recovered - ')+draft.name
     }
     const t=addTab(draft,true)
     if(disk && disk.stamp!==t.stamp) t.changed=disk.stamp
     restored++
   }
-  if(restored) say('已恢复 '+restored+' 份未保存的草稿。')
+  if(restored) say(tr('已恢复 '+restored+' 份未保存的草稿。','Recovered '+restored+(restored===1?' unsaved draft.':' unsaved drafts.')))
   await openSet({paths:data.paths})
   if(!current){
     const path=sidebar.recent[0]

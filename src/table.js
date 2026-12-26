@@ -1,3 +1,10 @@
+import {tr} from './i18n.js'
+
+export function gridSize(rows,columns,separator=' × '){
+  return tr(rows+' 行'+separator+columns+' 列',
+    rows+(rows===1?' row':' rows')+separator+columns+(columns===1?' column':' columns'))
+}
+
 // A table is edited as raw Markdown cells. Only this table is rewritten, and
 // only on explicit confirmation. Unrepresentable shapes use the source editor.
 function splitRow(line) {
@@ -23,7 +30,7 @@ export function parseGrid(text) {
   return {rows:[header,...rows],align:separator.map(s=>s.startsWith(':')?(s.endsWith(':')?'center':'left'):(s.endsWith(':')?'right':''))}
 }
 export function startGrid(rowCount,colCount){
-  const rows=Array.from({length:rowCount},(_,i)=>Array.from({length:colCount},(_,j)=>i===0?'列'+(j+1):''))
+  const rows=Array.from({length:rowCount},(_,i)=>Array.from({length:colCount},(_,j)=>i===0?tr('列','Column ')+(j+1):''))
   return {rows,align:Array(colCount).fill('')}
 }
 export function serializeGrid({rows,align}){

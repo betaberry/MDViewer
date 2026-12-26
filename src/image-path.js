@@ -1,6 +1,7 @@
 import {icon} from './icons.js'
 import {call} from './bridge.js'
 import {fail} from './ui.js'
+import {tr} from './i18n.js'
 
 let dismiss
 export function closeImagePath(){dismiss?.()}
@@ -16,12 +17,13 @@ export function editImagePath(tab,{view,anchor,from,to},cleanUrl,run){
   const original=wrapped?raw.slice(1,-1):raw
   const form=document.createElement('form')
   form.id='image-path-editor'
-  form.setAttribute('aria-label','编辑图片路径')
-  form.innerHTML='<label for="image-path">图片路径</label>'+
-    '<input id="image-path" type="text" autocomplete="off" spellcheck="false" required placeholder="输入路径或选择图片">'+
-    '<button type="button" class="ico" title="选择本地图片" aria-label="选择本地图片">'+icon('FolderOpen')+'</button>'+
-    '<button type="submit" class="ico primary" title="应用路径  Enter" aria-label="应用路径">'+icon('Check')+'</button>'+
-    '<button type="button" class="ico" title="取消  Esc" aria-label="取消">'+icon('X')+'</button>'
+  form.setAttribute('aria-label',tr('编辑图片路径','Edit image path'))
+  const choose=tr('选择本地图片','Choose local image'), confirm=tr('应用路径','Apply path'), cancelLabel=tr('取消','Cancel')
+  form.innerHTML='<label for="image-path">'+tr('图片路径','Image path')+'</label>'+
+    '<input id="image-path" type="text" autocomplete="off" spellcheck="false" required placeholder="'+tr('输入路径或选择图片','Enter a path or choose an image')+'">'+
+    '<button type="button" class="ico" title="'+choose+'" aria-label="'+choose+'">'+icon('FolderOpen')+'</button>'+
+    '<button type="submit" class="ico primary" title="'+confirm+'  Enter" aria-label="'+confirm+'">'+icon('Check')+'</button>'+
+    '<button type="button" class="ico" title="'+cancelLabel+'  Esc" aria-label="'+cancelLabel+'">'+icon('X')+'</button>'
   const [input,pick,,cancel]=form.elements
   input.value=original
   document.body.append(form)
@@ -46,7 +48,7 @@ export function editImagePath(tab,{view,anchor,from,to},cleanUrl,run){
   function apply(){
     if(!form.isConnected || view.state.doc!==doc) return false
     const path=input.value.trim()
-    if(!path){input.setCustomValidity('请输入图片路径');input.reportValidity();return false}
+    if(!path){input.setCustomValidity(tr('请输入图片路径','Enter an image path.'));input.reportValidity();return false}
     close()
     if(path!==original){
       const safe=path.replaceAll('<','%3C').replaceAll('>','%3E')

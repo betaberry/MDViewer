@@ -1,3 +1,5 @@
+import {tr} from './i18n.js'
+
 // Only the desktop host is allowed to resolve file paths and display dialogs.
 const bridge = window.chrome?.webview
 const requests = new Map()
@@ -16,7 +18,7 @@ function receive({data}) {
 bridge?.addEventListener('message',receive)
 export function call(method, args={}, files) {
   return new Promise((resolve,reject) => {
-    if (!bridge) return reject(new Error('请使用 MDViewer.exe 打开编辑器。'))
+    if (!bridge) return reject(new Error(tr('请使用 MDViewer.exe 打开编辑器。','Open the editor with MDViewer.exe.')))
     const id=++next
     requests.set(id,{resolve,reject})
     try {

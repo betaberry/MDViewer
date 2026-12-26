@@ -55,6 +55,7 @@ body.export {margin:auto; color:var(--ink); background:var(--paper); padding:40p
 .article pre[data-lang] {padding:.8em 1.1em .48em}
 .article pre[data-lang]::after {content:attr(data-lang);display:block;position:sticky;left:1.1em;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font:500 max(12px,.76em)/1.6 var(--mono);user-select:none}
 .article pre[data-lang=""]::after {content:"纯文本"}
+:lang(en) .article pre[data-lang=""]::after {content:"Plain text"}
 .article pre code {font:.9em/1.64 var(--mono);tab-size:4}
 .hljs-keyword,.hljs-built_in,.hljs-selector-class,.hljs-section,.tok-keyword {color:var(--kw)}
 .hljs-string,.hljs-regexp,.hljs-addition,.tok-string {color:var(--str)}

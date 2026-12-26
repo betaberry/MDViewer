@@ -4,13 +4,14 @@ import {syntaxTree} from '@codemirror/language'
 import {imageHtml, render, formula} from './markdown.js'
 import {drawDiagram} from './diagrams.js'
 import {decorateCode,guardCode} from './codeblocks.js'
+import {tr,getLanguage} from './i18n.js'
 
 class LiveWidget extends WidgetType {
   constructor(kind, html, from, block=false, to=from, selected=false) {
     super()
-    Object.assign(this,{kind,html,from,to,block,selected})
+    Object.assign(this,{kind,html,from,to,block,selected,locale:getLanguage()})
   }
-  sameContent(o) { return this.kind===o.kind && this.html===o.html && this.from===o.from && this.to===o.to && this.block===o.block }
+  sameContent(o) { return this.locale===o.locale && this.kind===o.kind && this.html===o.html && this.from===o.from && this.to===o.to && this.block===o.block }
   eq(o) { return this.sameContent(o) && this.selected===o.selected }
   updateDOM(box,view,previous) {
     // Keep the loaded image in place when only its selection changes.
@@ -25,12 +26,12 @@ class LiveWidget extends WidgetType {
     else box.innerHTML=this.html
     if(this.kind==='picture'){
       box.classList.toggle('is-selected',this.selected)
-      box.title='单击编辑图片路径'
+      box.title=tr('单击编辑图片路径','Click to edit the image path')
     } else if (this.kind==='check') {
       box.setAttribute('role','checkbox')
       box.setAttribute('aria-checked', String(!!this.html))
-      box.title='切换任务状态'
-    } else box.title=this.kind==='table'?'点击编辑单元格，按住 Alt 点击编辑原文':'点击编辑'
+      box.title=tr('切换任务状态','Toggle task status')
+    } else box.title=this.kind==='table'?tr('点击编辑单元格，按住 Alt 点击编辑原文','Click to edit a cell or Alt-click to edit the Markdown'):tr('点击编辑','Click to edit')
     box.addEventListener('mousedown',e=>{
       if(e.button!==0) return
       e.preventDefault()
@@ -76,7 +77,9 @@ class LiveWidget extends WidgetType {
 }
 const focused=StateEffect.define()
 const refresh=StateEffect.define()
-export function refreshLive(view) { view.dispatch({effects:refresh.of(true)}) }
+export function refreshLive(view,...effects) {
+  view.dispatch({effects:[refresh.of(true),...effects]})
+}
 export const largeDocument=doc=>doc.lines>6500 || doc.length>500000
 
 export function livePreview(getPath) {
@@ -174,14 +177,14 @@ export function livePreview(getPath) {
             hide(from,from+1)
             hide(closing.from,to)
           }
-          mark(from+1,closing.from,'md-link',{'data-href':href,title:'Ctrl + 单击打开 '+href})
+          mark(from+1,closing.from,'md-link',{'data-href':href,title:tr('Ctrl + 单击打开 ','Ctrl-click to open ')+href})
           if(active) mark(closing.from,to,'md-punct')
           return false
         }
         case 'Autolink':
         case 'URL': {
           const raw=data(from,to).replace(/^<|>$/g,'')
-          mark(from,to,'md-link',{'data-href':raw,title:'Ctrl + 单击打开链接'})
+          mark(from,to,'md-link',{'data-href':raw,title:tr('Ctrl + 单击打开链接','Ctrl-click to open link')})
           return false
         }
         case 'Image': {

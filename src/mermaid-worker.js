@@ -19,8 +19,8 @@ function renderer(dark) {
 self.onmessage=async ({data:{source,dark}})=>{
   try {
     const {svg,width,height}=await renderer(dark).render('mdv',source)
-    if(!svg || !Number.isFinite(width+height) || width<=0 || height<=0) throw Error('图表尺寸无效')
-    if(svg.length>6000000) throw Error('图表过大，请拆分后重试。')
+    if(!svg || !Number.isFinite(width+height) || width<=0 || height<=0) return self.postMessage({errorCode:'dimensions'})
+    if(svg.length>6000000) return self.postMessage({errorCode:'size'})
     const bytes=new TextEncoder().encode(svg)
     let binary=''
     for(let i=0;i<bytes.length;i+=16384) binary+=String.fromCharCode(...bytes.subarray(i,i+16384))

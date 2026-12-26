@@ -14,6 +14,7 @@ import {StandardSQL} from '@codemirror/lang-sql'
 import {cppLanguage} from '@codemirror/lang-cpp'
 import {javaLanguage} from '@codemirror/lang-java'
 import {livePreview,refreshLive} from './live.js'
+import {tr,getLanguage} from './i18n.js'
 
 const langs = new Map()
 for(const [names,lang] of [
@@ -35,11 +36,19 @@ const sourceStyle=HighlightStyle.define([
   {tag:t.strikethrough,class:'md-strike'},{tag:t.url,class:'md-link'},{tag:t.monospace,class:'source-mono'},
   {tag:[t.processingInstruction,t.quote,t.link],class:'source-punctuation'}
 ])
-const phrases = {Find:'查找',Replace:'替换为',next:'下一个',previous:'上一个',all:'全选',
+const zhPhrases = {Find:'查找',Replace:'替换为',next:'下一个',previous:'上一个',all:'全选',
   'match case':'区分大小写', regexp:'正则', 'by word':'全词', replace:'替换', 'replace all':'全部替换', close:'关闭',
-  'Go to line':'跳转到行',go:'前往','current match':'当前匹配','on line':'行'}
+  'Go to line':'跳转到行',go:'前往','current match':'当前匹配','on line':'行',
+  'replaced match on line $':'已替换第 $ 行的匹配项','replaced $ matches':'已替换 $ 个匹配项','Selection deleted':'已删除选中内容'}
+function editorLanguage(){
+  return [
+    EditorState.phrases.of(getLanguage()==='en'?{}:zhPhrases),
+    placeholder(tr('开始写作…','Start writing…')),
+    EditorView.contentAttributes.of({spellcheck:'false','aria-label':tr('Markdown 编辑区','Markdown editor'),autocapitalize:'off'})
+  ]
+}
 export function createEditor(tab,parent,hooks) {
-  const mode=new Compartment()
+  const mode=new Compartment(), locale=new Compartment()
   const live=livePreview(()=>tab.path)
   const source=[EditorView.editorAttributes.of({class:'source'}),lineNumbers(),highlightActiveLine(),bracketMatching(),syntaxHighlighting(sourceStyle)]
   const view=new EditorView({
@@ -48,8 +57,7 @@ export function createEditor(tab,parent,hooks) {
       history(),md,syntaxHighlighting(codeStyle),drawSelection(),dropCursor(),
       EditorView.lineWrapping,indentUnit.of('    '),EditorState.tabSize.of(4),
       keymap.of([...historyKeymap,indentWithTab,...searchKeymap,...defaultKeymap]),
-      EditorState.phrases.of(phrases),search({top:true}),
-      placeholder('开始写作…'),EditorView.contentAttributes.of({spellcheck:'false','aria-label':'Markdown 编辑区',autocapitalize:'off'}),
+      locale.of(editorLanguage()),search({top:true}),
       mode.of(tab.mode==='source'?source:live),
       EditorView.domEventHandlers({
         mousedown(e) {
@@ -70,6 +78,13 @@ export function createEditor(tab,parent,hooks) {
   })
   view.scrollDOM.addEventListener('scroll',hooks.scroll,{passive:true})
   return Object.assign(view,{
+    changeLanguage(){
+      // CodeMirror redraws its panels when the phrases change. Keep the existing
+      // editor state (including undo history and the search query) and scroll anchor.
+      const scroll=view.scrollSnapshot()
+      refreshLive(view,locale.reconfigure(editorLanguage()))
+      view.dispatch({effects:scroll,filter:false})
+    },
     changeMode(value){
       view.dispatch({effects:mode.reconfigure(value==='source'?source:live)})
       refreshLive(view)
@@ -141,13 +156,13 @@ export function format(view,action){
   switch(action){
     case 'undo': undo(view);view.focus();break
     case 'redo': redo(view);view.focus();break
-    case 'bold': wrap(view,'**','**','粗体文字');break
-    case 'italic': wrap(view,'*','*','斜体文字');break
-    case 'strike': wrap(view,'~~','~~','删除线');break
-    case 'inline': wrap(view,tick,tick,'代码');break
+    case 'bold': wrap(view,'**','**',tr('粗体文字','Bold text'));break
+    case 'italic': wrap(view,'*','*',tr('斜体文字','Italic text'));break
+    case 'strike': wrap(view,'~~','~~',tr('删除线','Strikethrough'));break
+    case 'inline': wrap(view,tick,tick,tr('代码','Code'));break
     case 'math': wrap(view,'$','$','x^2');break
     case 'code': {
-      const code=selected(view)||'代码'
+      const code=selected(view)||tr('代码','Code')
       const fence=tick.repeat(Math.max(3,...Array.from(code.matchAll(/\x60+/g),m=>m[0].length+1)))
       insertBlock(view,fence+'\n'+code+'\n'+fence,fence.length+1,code.length);break
     }

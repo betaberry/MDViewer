@@ -1,12 +1,6 @@
 import {icon} from './icons.js'
+import {tr} from './i18n.js'
 
-const presets=[
-  {id:'light',label:'浅色'},
-  {id:'dark',label:'深色'},
-  {id:'vscode',label:'VS Code',name:'VS Code · Dark+'},
-  {id:'sublime',label:'Sublime',name:'Sublime Text · Monokai'},
-  {id:'system',label:'跟随系统'}
-]
 const systemDark=matchMedia('(prefers-color-scheme: dark)')
 export const darkTheme=id=>id==='dark' || id==='vscode' || id==='sublime'
 export function resolvedTheme(id){
@@ -38,7 +32,14 @@ function swatch(id){
 }
 
 export function themePicker(selected){
-  return '<fieldset id="themes"><legend>外观主题</legend><div class="theme-options">'+presets.map(({id,label,name})=>
+  const presets=[
+    {id:'light',label:tr('浅色','Light')},
+    {id:'dark',label:tr('深色','Dark')},
+    {id:'vscode',label:'VS Code',name:'VS Code · Dark+'},
+    {id:'sublime',label:'Sublime',name:'Sublime Text · Monokai'},
+    {id:'system',label:tr('跟随系统','System')}
+  ]
+  return '<fieldset id="themes"><legend>'+tr('外观主题','Theme')+'</legend><div class="theme-options">'+presets.map(({id,label,name})=>
     '<label data-preset="'+id+'" title="'+(name||label)+'">'+
     '<input type="radio" name="theme" value="'+id+'"'+(selected===id?' checked':'')+'>'+
     '<span class="theme-preview">'+swatch(id)+'</span>'+

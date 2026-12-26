@@ -12,9 +12,24 @@ namespace MDViewer {
 
     internal static class Files {
         public const int MaxSize = 16 * 1024 * 1024;
-        public const string NoteFilter = "Markdown 和文本 (*.md;*.markdown;*.mdown;*.mkd;*.mkdn;*.mdx;*.txt)|*.md;*.markdown;*.mdown;*.mkd;*.mkdn;*.mdx;*.txt";
-        public const string SaveFilter = "Markdown 文档 (*.md)|*.md|Markdown 长扩展名 (*.markdown)|*.markdown|纯文本 (*.txt)|*.txt|其他 Markdown 文件|*.mdown;*.mkd;*.mkdn;*.mdx";
-        public const string ImageFilter = "本地图片|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.svg;*.avif;*.ico";
+        public static string NoteFilter {
+            get {
+                return Program.Tr("Markdown 和文本","Markdown and text") +
+                    " (*.md;*.markdown;*.mdown;*.mkd;*.mkdn;*.mdx;*.txt)|*.md;*.markdown;*.mdown;*.mkd;*.mkdn;*.mdx;*.txt" +
+                    "|Markdown|*.md;*.markdown;*.mdown;*.mkd;*.mkdn;*.mdx|" + Program.Tr("纯文本","Plain text") + "|*.txt";
+            }
+        }
+        public static string SaveFilter {
+            get {
+                return Program.Tr("Markdown 文档","Markdown document") + " (*.md)|*.md|" +
+                    Program.Tr("Markdown 长扩展名","Markdown document") + " (*.markdown)|*.markdown|" +
+                    Program.Tr("纯文本","Plain text") + " (*.txt)|*.txt|" +
+                    Program.Tr("其他 Markdown 文件","Other Markdown files") + "|*.mdown;*.mkd;*.mkdn;*.mdx";
+            }
+        }
+        public static string ImageFilter {
+            get { return Program.Tr("本地图片","Local images") + "|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.svg;*.avif;*.ico"; }
+        }
         static readonly Dictionary<string,string> ImageTypes = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase) {
             {".png","image/png"},{".jpg","image/jpeg"},{".jpeg","image/jpeg"},{".gif","image/gif"},
             {".webp","image/webp"},{".bmp","image/bmp"},{".svg","image/svg+xml"},{".avif","image/avif"},{".ico","image/x-icon"}
@@ -28,11 +43,11 @@ namespace MDViewer {
         }
         public static string Local(string path) {
             if (String.IsNullOrWhiteSpace(path) || path.StartsWith(@"\\") || path.StartsWith("//"))
-                throw new IOException("仅支持本地路径。");
+                throw new IOException(Program.Tr("仅支持本地路径。","Only local paths are supported."));
             string absolute = Path.GetFullPath(path);
             if (absolute.StartsWith(@"\\") || absolute.IndexOf(':',2) >= 0 || absolute.Length < 3 ||
                 new DriveInfo(absolute.Substring(0,3)).DriveType == DriveType.Network)
-                throw new IOException("请使用本地磁盘上的文件。");
+                throw new IOException(Program.Tr("请使用本地磁盘上的文件。","Choose a file on a local drive."));
             return absolute;
         }
         public static string Relative(string document, string image) {
@@ -61,18 +76,18 @@ namespace MDViewer {
                 case "UTF-32 LE": return new UTF32Encoding(false,true,true);
                 case "UTF-32 BE": return new UTF32Encoding(true,true,true);
                 case "GB18030": return Encoding.GetEncoding(54936,EncoderFallback.ExceptionFallback,DecoderFallback.ExceptionFallback);
-                default: throw new IOException("不支持此字符编码。");
+                default: throw new IOException(Program.Tr("不支持此字符编码。","This text encoding is not supported."));
             }
         }
         public static byte[] Bytes(string path) {
             using (var input = new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read | FileShare.Delete)) {
-                if (input.Length > MaxSize) throw new IOException("文件超过 16 MB，请使用较小的文件。");
+                if (input.Length > MaxSize) throw new IOException(Program.Tr("文件超过 16 MB，请使用较小的文件。","The file exceeds 16 MB. Choose a smaller file."));
                 using (var data = new MemoryStream()) { input.CopyTo(data); return data.ToArray(); }
             }
         }
         public static Note Read(string path) {
             path = Local(path);
-            if (!IsNote(path)) throw new IOException("请选择 Markdown 或文本文件。");
+            if (!IsNote(path)) throw new IOException(Program.Tr("请选择 Markdown 或文本文件。","Choose a Markdown or text file."));
             byte[] data = Bytes(path);
             string name = "UTF-8";
             int skip = 0;
@@ -84,16 +99,16 @@ namespace MDViewer {
             try {
                 text = Codec(name).GetString(data,skip,data.Length-skip);
             } catch (DecoderFallbackException) {
-                if (skip > 0) throw new IOException("文件的字节顺序标记与内容不匹配，已停止读取。");
+                if (skip > 0) throw new IOException(Program.Tr("文件的字节顺序标记与内容不匹配，已停止读取。","The byte order mark does not match the file contents. Reading stopped."));
                 try {
                     name = "GB18030";
                     text = Codec(name).GetString(data);
                     if(!Codec(name).GetBytes(text).SequenceEqual(data)) throw new DecoderFallbackException();
                 } catch (DecoderFallbackException) {
-                    throw new IOException("无法识别文件编码，请先转换为 UTF-8 后再打开。");
+                    throw new IOException(Program.Tr("无法识别文件编码，请先转换为 UTF-8 后再打开。","Unknown file encoding. Convert the file to UTF-8 before opening it."));
                 }
             }
-            if (text.IndexOf('\0') >= 0) throw new IOException("文件可能包含二进制内容，已停止读取。");
+            if (text.IndexOf('\0') >= 0) throw new IOException(Program.Tr("文件可能包含二进制内容，已停止读取。","The file may contain binary data. Reading stopped."));
             int crlf=0,cr=0,lf=0;
             for(int i=0;i<text.Length;i++) {
                 if (text[i]=='\r') {
@@ -112,7 +127,7 @@ namespace MDViewer {
             if (eol=="CR") normal=normal.Replace('\n','\r');
             var bytes = codec.GetBytes(normal);
             var pre = codec.GetPreamble();
-            if (bytes.Length+pre.Length > MaxSize) throw new IOException("保存后的内容超过 16 MB。请拆分文档或改用本地图片。");
+            if (bytes.Length+pre.Length > MaxSize) throw new IOException(Program.Tr("保存后的内容超过 16 MB。请拆分文档或改用本地图片。","The saved file would exceed 16 MB. Split the document or use local image files."));
             if (pre.Length==0) return bytes;
             var data = new byte[pre.Length+bytes.Length];
             pre.CopyTo(data,0); bytes.CopyTo(data,pre.Length);
@@ -135,7 +150,7 @@ namespace MDViewer {
                 if (File.Exists(path)) {
                     if (expected=="missing") return false;
                     if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
-                        throw new IOException("为保护链接指向的原文件，请另存到普通文件。");
+                        throw new IOException(Program.Tr("为保护链接指向的原文件，请另存到普通文件。","Use Save As to choose a regular file and protect the target of this link."));
                     File.Replace(temp,path,null);
                 } else {
                     if (expected!=null && expected!="missing") return false;
@@ -147,7 +162,7 @@ namespace MDViewer {
 
         public static object[] ListFolder(string path) {
             var dir = new DirectoryInfo(Local(path));
-            if (!dir.Exists) throw new DirectoryNotFoundException("找不到文件夹。");
+            if (!dir.Exists) throw new DirectoryNotFoundException(Program.Tr("找不到文件夹。","Folder not found."));
             return dir.EnumerateFileSystemInfos()
                 .Where(i=>(i.Attributes & (FileAttributes.Hidden|FileAttributes.System|FileAttributes.ReparsePoint))==0)
                 .Where(i=>i is DirectoryInfo ? i.Name!="node_modules" && i.Name!=".git" : IsNote(i.Name))

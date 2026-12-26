@@ -1,20 +1,22 @@
 import {EditorState, Prec} from '@codemirror/state'
 import {Decoration, WidgetType, keymap} from '@codemirror/view'
+import {tr,getLanguage} from './i18n.js'
 
 class CodeLanguage extends WidgetType {
   constructor(at,language) {
     super()
     this.at=at
     this.language=language
+    this.locale=getLanguage()
   }
-  eq(other){return this.at===other.at && this.language===other.language}
+  eq(other){return this.locale===other.locale && this.at===other.at && this.language===other.language}
   toDOM(view) {
     const button=document.createElement('button')
     button.type='button'
     button.className='md-language'
-    button.textContent=this.language || '纯文本'
-    button.title='修改代码块语言'
-    button.setAttribute('aria-label',button.title+'，当前为'+button.textContent)
+    button.textContent=this.language || tr('纯文本','Plain text')
+    button.title=tr('修改代码块语言','Change code block language')
+    button.setAttribute('aria-label',button.title+tr('，当前为',', currently ')+button.textContent)
     button.onmousedown=e=>e.preventDefault()
     button.onclick=()=>button.dispatchEvent(new CustomEvent('edit-code-language',{
       bubbles:true,detail:{view,at:this.at,language:this.language}

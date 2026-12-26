@@ -66,6 +66,14 @@ namespace MDViewer {
       await WaitFor("document.documentElement.dataset.theme==='sublime' && document.documentElement.dataset.scheme==='dark'","Sublime preview in WebView2");
       await core.ExecuteScriptAsync("document.querySelector('#dialog [value=cancel]').click()");
       await WaitFor("document.documentElement.dataset.theme==='vscode' && !testApp.tab.dirty","Cancel restores the original theme and document");
+      const string setLanguage = "(value=>{testApp.run('settings');document.querySelector('#dialog select[name=language]').value=value;"+
+        "document.querySelector('#dialog button[value=apply]').click()})";
+      await core.ExecuteScriptAsync(setLanguage+"('en')");
+      await WaitFor("document.documentElement.lang==='en' && document.querySelector('[data-do=settings]').textContent==='Settings' && document.querySelector('.md-picture').title==='Click to edit the image path'","English controls and existing editor widgets");
+      SelfTest.Expect(Program.English && Files.NoteFilter.StartsWith("Markdown and text"),"English native file filter");
+      await core.ExecuteScriptAsync(setLanguage+"('zh-CN')");
+      await WaitFor("document.documentElement.lang==='zh-CN' && document.querySelector('[data-do=settings]').textContent==='设置' && !testApp.tab.dirty","Switch back without editing the guide");
+      SelfTest.Expect(!Program.English && Files.NoteFilter.StartsWith("Markdown 和文本"),"Chinese native file filter");
       await core.ExecuteScriptAsync("window.guideImage=document.querySelector('.md-picture img');guideImage.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0,cancelable:true}))");
       await WaitFor("guideImage===document.querySelector('.md-picture.is-selected img') && guideImage.naturalWidth>1000 && !testApp.tab.dirty && testApp.tab.view.state.sliceDoc(testApp.tab.view.state.selection.main.from,testApp.tab.view.state.selection.main.to)==='![山岚](山岚.png)'","Clicking selects the image reference without reloading it or editing the note");
       await WaitFor("document.getElementById('image-path')?.value==='山岚.png' && guideImage.isConnected","Image preview and current path are visible together");

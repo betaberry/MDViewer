@@ -29,7 +29,9 @@ Press **Ctrl + O** to open a file or **Ctrl + Shift + O** to browse a folder. Yo
 
 ## Find your way around
 
-The interface is in Simplified Chinese. The following labels match the controls in the app.
+MDViewer starts in Simplified Chinese. Press **Ctrl + ,** (comma) to open Settings. Under **界面语言 / Language**, choose **English** and click **Apply**. To switch back, select **简体中文** and click **应用**. The change takes effect in open windows and persists across restarts.
+
+Switching languages leaves your notes, sample documents, and file names unchanged. Windows supplies some dialog buttons in the system language.
 
 | Control | What it does |
 | --- | --- |
@@ -38,11 +40,11 @@ The interface is in Simplified Chinese. The following labels match the controls 
 | **阅读** · Read | Renders the full document, including footnotes and reference links. Double-click a paragraph to return to editing. |
 | **文件** · Files | Lists subfolders and text files in the selected folder. Open multiple notes in separate tabs. |
 | **大纲** · Outline | Lists document headings. Click a heading to jump to it. |
-| **设置** · Settings | Changes the theme, typeface, text width, line spacing, and auto-save mode. The status bar controls zoom, encoding, and line endings. |
+| **设置** · Settings | Changes the interface language, theme, typeface, text width, line spacing, and auto-save mode. The status bar controls zoom, encoding, and line endings. |
 
-MDViewer starts with a **VS Code**–inspired dark gray workspace and blue status bar. Open **设置** → **外观主题** to preview **Sublime** (Monokai), Light, Dark, or System. All themes share a compact layout. Switching themes keeps the same interface font sizes, spacing, and document zoom. Click **应用** to save or press Esc to cancel. The sun and moon button in the sidebar switches between Light and the last dark theme you selected.
+MDViewer starts with a **VS Code**–inspired dark gray workspace and blue status bar. Open **Settings → Theme** to preview **Sublime** (Monokai), Light, Dark, or System. All themes share a compact layout. Switching themes keeps the same interface font sizes, spacing, and document zoom. Click **Apply** to save or press Esc to cancel. The sun and moon button in the sidebar switches between Light and the last dark theme you selected.
 
-On first launch, MDViewer puts editable [sample notes](examples) in `%LOCALAPPDATA%\MDViewer\示例笔记`. To return to them, open the **…** menu and select **关于 MDViewer** → **打开示例笔记**.
+On first launch, MDViewer puts editable [sample notes](examples) in `%LOCALAPPDATA%\MDViewer\示例笔记`. To return to them, open the **…** menu and select **About MDViewer → Open examples**.
 
 ## Code blocks
 
@@ -103,7 +105,7 @@ $$
 
 ## Saving and recovery
 
-Auto-save is off by default. Open **设置 → 自动保存** (Settings → Auto-save), choose a mode, and click **应用** (Apply). You can still save manually with Ctrl + S.
+Auto-save is off by default. Open **Settings → Auto-save**, choose a mode, and click **Apply**. You can still save manually with Ctrl + S.
 
 | Mode | When MDViewer writes a modified file |
 | --- | --- |
@@ -112,7 +114,7 @@ Auto-save is off by default. Open **设置 → 自动保存** (Settings → Auto
 | 定时保存 · At intervals | The first edit starts the timer. Saving continues at intervals even while you type. |
 | 切换标签页或窗口时 · On tab or window change | When you switch to another document or leave the MDViewer window. |
 
-Both timers accept whole seconds from 1 to 3600 and default to 3 seconds. Press Ctrl + S once for new documents and recovered drafts before auto-save can update them. The status bar shows **已自动保存** after a successful write.
+Both timers accept whole seconds from 1 to 3600 and default to 3 seconds. Press Ctrl + S once for new documents and recovered drafts before auto-save can update them. The status bar shows **Auto-saved** after a successful write.
 
 MDViewer writes a temporary file and checks the original for external changes before replacing it. If another app changes or deletes the file, or a write fails, MDViewer pauses auto-save and keeps your edits. Press Ctrl + S to resolve the issue or Ctrl + Shift + S to save a separate copy.
 

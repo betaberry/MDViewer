@@ -11,14 +11,20 @@ using Microsoft.Web.WebView2.Core;
 [assembly: AssemblyTitle("MDViewer")]
 [assembly: AssemblyProduct("MDViewer")]
 [assembly: AssemblyDescription("本地 Markdown 编辑器")]
-[assembly: AssemblyVersion("1.3.2.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
 
 namespace MDViewer {
     internal static class Program {
         public static string Storage;
+        // Each desktop window runs in a separate process. File operations may run on worker threads.
+        public static volatile bool English;
+        public static string Tr(string zh, string en) {
+            return English ? en : zh;
+        }
+
         public static byte[] Resource(string name) {
             using (var encoded = typeof(Program).Assembly.GetManifestResourceStream(name)) {
-                if (encoded == null) throw new FileNotFoundException("缺少内置资源 " + name);
+                if (encoded == null) throw new FileNotFoundException(Tr("缺少内置资源 ","Missing built-in resource ") + name);
                 using (var zip = new GZipStream(encoded, CompressionMode.Decompress))
                 using (var output = new MemoryStream()) {
                     zip.CopyTo(output);
@@ -92,7 +98,7 @@ namespace MDViewer {
 #if VERIFY
             Console.Error.WriteLine(ex.ToString());
 #else
-            MessageBox.Show("启动失败。请确认已安装 Microsoft Edge WebView2 运行时。\r\n\r\n" + ex.Message, "MDViewer", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(Tr("启动失败。请确认已安装 Microsoft Edge WebView2 运行时。\r\n\r\n","MDViewer could not start. Make sure the Microsoft Edge WebView2 Runtime is installed.\r\n\r\n") + ex.Message, "MDViewer", MessageBoxButtons.OK, MessageBoxIcon.Error);
 #endif
         }
     }

@@ -123,6 +123,7 @@ header {flex:none}
 #formats button svg {stroke-width:1.9}
 #formats [data-do=heading] {width:66px;justify-content:space-around;font-size:13px;font-weight:550;padding:0 5px}
 #formats [data-do=heading] svg {width:13px;color:var(--muted)}
+:root:lang(en) #formats [data-do=heading] {width:76px}
 #formats [data-do=bold] svg {stroke-width:2.5}
 #formats [data-do=format-menu] svg {width:14px}
 #formats button.chosen {background:var(--chosen);color:var(--chosen-ink)}
@@ -345,6 +346,7 @@ input {accent-color:var(--accent)}
 #dialog .seconds {width:54%;display:flex;align-items:center;gap:9px;color:var(--muted)}
 #dialog .seconds input {min-width:0;width:100%;font:inherit;font-variant-numeric:tabular-nums}
 #dialog #save-hint {font-size:12px;line-height:1.65;margin:0}
+#dialog .preferences>label:first-child {margin:3px 0 15px}
 #themes {margin:2px 0 16px;padding:0 0 15px;min-width:0;border:0;border-bottom:1px solid var(--line)}
 #themes legend {font-weight:550;margin-bottom:10px;padding:0}
 .theme-options {display:grid;gap:12px;grid-template-columns:repeat(5,minmax(0,1fr))}

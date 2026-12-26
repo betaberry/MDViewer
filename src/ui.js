@@ -1,6 +1,8 @@
 import {icon} from './icons.js'
 import {escape, key, leaf} from './markdown.js'
 import {get,put,call} from './bridge.js'
+import {tr} from './i18n.js'
+import {gridSize} from './table.js'
 export const $ = id => document.getElementById(id)
 const menu=$('menu')
 const dialog=$('dialog')
@@ -41,13 +43,13 @@ export function popup(anchor,items,action){
 }
 export function tablePicker(anchor,insert) {
   hideMenu()
-  menu.innerHTML='<div class="table-label">插入表格</div><div class="grid"></div>'
+  menu.innerHTML='<div class="table-label">'+tr('插入表格','Insert table')+'</div><div class="grid"></div>'
   const grid=menu.lastChild
   for(let y=1;y<=8;y++) for(let x=1;x<=8;x++) {
     const button=document.createElement('button')
-    button.setAttribute('aria-label',y+' 行 '+x+' 列')
+    button.setAttribute('aria-label',gridSize(y,x,tr(' ',' by ')))
     button.onfocus=button.onmouseenter=()=>{
-      menu.firstChild.textContent=y+' 行 × '+x+' 列'
+      menu.firstChild.textContent=gridSize(y,x)
       Array.from(grid.children).forEach((b,i)=>b.classList.toggle('fill', i%8<x && i<8*y))
     }
     button.onclick=()=>{hideMenu();insert(y,x)}
@@ -94,7 +96,7 @@ export async function ask(title,text,actions){
   return choice?.action
 }
 const languages=[
-  ['','纯文本'],['python','Python'],['shell','Shell'],['javascript','JavaScript'],
+  ['python','Python'],['shell','Shell'],['javascript','JavaScript'],
   ['typescript','TypeScript'],['yaml','YAML'],['json','JSON'],['sql','SQL'],
   ['html','HTML'],['css','CSS'],['java','Java'],['c','C'],['cpp','C++'],['csharp','C#'],
   ['go','Go'],['rust','Rust'],['bash','Bash'],['powershell','PowerShell'],['bat','Batch'],
@@ -106,16 +108,18 @@ const languages=[
 
 export function languageDialog(language){
   if(dialog.open) return null
-  const result=modal('代码块语言',
-    '<div class="language-field"><label for="language-input">语言</label><div class="language-picker">'+
+  const plain=tr('纯文本','Plain text')
+  const showList=tr('展开常用语言','Show common languages')
+  const result=modal(tr('代码块语言','Code block language'),
+    '<div class="language-field"><label for="language-input">'+tr('语言','Language')+'</label><div class="language-picker">'+
     '<input id="language-input" type="text" name="language" role="combobox" autocomplete="off" spellcheck="false" '+
-    'aria-controls="language-list" aria-expanded="false" aria-autocomplete="list" placeholder="纯文本" value="'+escape(language)+'">'+
-    '<button id="language-toggle" type="button" tabindex="-1" aria-label="展开常用语言" aria-controls="language-list" aria-expanded="false">'+icon('ChevronDown')+'</button>'+
-    '<div id="language-list" role="listbox" aria-label="常用语言" hidden>'+
-    languages.map(([id,label],i)=>'<button type="button" tabindex="-1" role="option" id="lang-'+i+'" data-lang="'+id+'">'+
+    'aria-controls="language-list" aria-expanded="false" aria-autocomplete="list" placeholder="'+plain+'" value="'+escape(language)+'">'+
+    '<button id="language-toggle" type="button" tabindex="-1" aria-label="'+showList+'" aria-controls="language-list" aria-expanded="false">'+icon('ChevronDown')+'</button>'+
+    '<div id="language-list" role="listbox" aria-label="'+tr('常用语言','Common languages')+'" hidden>'+
+    [['',plain],...languages].map(([id,label],i)=>'<button type="button" tabindex="-1" role="option" id="lang-'+i+'" data-lang="'+id+'">'+
       label+(id!==label.toLowerCase() && id?'<small>'+id+'</small>':'')+icon('Check',15)+'</button>').join('')+
-    '<div class="language-empty" hidden>没有匹配项，可直接输入自定义语言</div></div></div></div>',
-    [['cancel','取消'],['apply','确定',true]],'#language-input')
+    '<div class="language-empty" hidden>'+tr('没有匹配项，可直接输入自定义语言','No matches. Type a custom language.')+'</div></div></div></div>',
+    [['cancel',tr('取消','Cancel')],['apply',tr('确定','OK'),true]],'#language-input')
   const input=$('language-input'), toggle=$('language-toggle'), list=$('language-list')
   const options=Array.from(list.querySelectorAll('[role=option]'))
   let active=null
@@ -130,7 +134,7 @@ export function languageDialog(language){
   function expand(open){
     list.hidden=!open
     for(const el of [input,toggle]) el.setAttribute('aria-expanded',String(open))
-    toggle.setAttribute('aria-label',open?'收起常用语言':'展开常用语言')
+    toggle.setAttribute('aria-label',open?tr('收起常用语言','Hide common languages'):showList)
     highlight(null)
     if(open){
       // Opening the arrow always shows every option, even with a saved value.
@@ -183,22 +187,29 @@ export function languageDialog(language){
   return result
 }
 
-export const formats=[
-  ['undo','撤销','Undo2','Ctrl+Z',0],['redo','重做','Redo2','Ctrl+Y',0],0,
-  ['heading','正文',null,'Ctrl+0…6'],null,
-  ['bold','加粗','Bold','Ctrl+B'],['italic','斜体','Italic','Ctrl+I','min'],['strike','删除线','Strikethrough','',1],
-  1,['bullet','无序列表','List','',1],['ordered','有序列表','ListOrdered','',2],['task','任务清单','ListTodo','',1],
-  ['quote','引用','TextQuote','',2],2,['link','插入链接','Link','Ctrl+K',2],['image','插入图片','Image','',2],
-  ['table','插入表格','Table2','',3],['code','代码块','SquareCode','',3],['format-menu','更多格式','ChevronDown']
-]
+export function formats(){
+  return [
+    ['undo',tr('撤销','Undo'),'Undo2','Ctrl+Z',0],['redo',tr('重做','Redo'),'Redo2','Ctrl+Y',0],0,
+    ['heading',tr('正文','Normal'),null,'Ctrl+0…6'],null,
+    ['bold',tr('加粗','Bold'),'Bold','Ctrl+B'],['italic',tr('斜体','Italic'),'Italic','Ctrl+I','min'],
+    ['strike',tr('删除线','Strikethrough'),'Strikethrough','',1],1,
+    ['bullet',tr('无序列表','Bulleted list'),'List','',1],['ordered',tr('有序列表','Numbered list'),'ListOrdered','',2],
+    ['task',tr('任务清单','Task list'),'ListTodo','',1],['quote',tr('引用','Blockquote'),'TextQuote','',2],2,
+    ['link',tr('插入链接','Insert link'),'Link','Ctrl+K',2],['image',tr('插入图片','Insert image'),'Image','',2],
+    ['table',tr('插入表格','Insert table'),'Table2','',3],['code',tr('代码块','Code block'),'SquareCode','',3],
+    ['format-menu',tr('更多格式','More formatting'),'ChevronDown']
+  ]
+}
 export function buildTools(){
-  $('formats').innerHTML=formats.map(x=>{
+  $('formats').innerHTML=formats().map(x=>{
     if(!Array.isArray(x)) return '<span class="sep priority-'+x+'"></span>'
     const [id,text,sym,keys,priority]=x
     return '<button data-do="'+id+'" title="'+text+(keys?'  '+keys:'')+'" aria-label="'+text+'" class="priority-'+priority+'">'+
-       (id==='heading'?'<span id="type">正文</span>'+icon('ChevronDown'):icon(sym))+'</button>'
+       (id==='heading'?'<span id="type">'+text+'</span>'+icon('ChevronDown'):icon(sym))+'</button>'
   }).join('')
 }
+const emptyFolder=()=>tr('这里还没有 Markdown 文档','No Markdown files here yet')
+
 export class Sidebar {
   constructor(open,run){
     this.open=open
@@ -211,6 +222,10 @@ export class Sidebar {
     this.touched=new Set()
     this.version=0
     this.show('files')
+    this.showRecent()
+  }
+  changeLanguage(){
+    for(const message of $('tree').querySelectorAll('.empty')) message.textContent=emptyFolder()
     this.showRecent()
   }
   show(section){
@@ -238,7 +253,7 @@ export class Sidebar {
   async populate(target,children,level,version) {
     if(version!==this.version) return
     target.replaceChildren()
-    if(!children.length) target.innerHTML='<div class="empty">这里还没有 Markdown 文档</div>'
+    if(!children.length) target.innerHTML='<div class="empty">'+emptyFolder()+'</div>'
     for(const item of children){
       const b=this.fileButton(item,level)
       target.append(b)
@@ -292,7 +307,7 @@ export class Sidebar {
     const group=$('recent')
     group.replaceChildren()
     if(!items.length) return
-    group.innerHTML='<div class="history-label">最近打开<button class="end">清空</button></div>'
+    group.innerHTML='<div class="history-label">'+tr('最近打开','Recent')+'<button class="end">'+tr('清空','Clear')+'</button></div>'
     group.querySelector('button').onclick=()=>{this.recent=[];put('recent',[]);this.showRecent()}
     for(const path of items) group.append(this.fileButton({path,name:leaf(path)}))
   }
@@ -308,12 +323,12 @@ export class Sidebar {
   headings(list,onSelect) {
     const target=$('outline')
     target.replaceChildren()
-    if(!list.length) target.innerHTML='<div class="empty">用 # 添加标题后<br>这里会显示文档大纲</div>'
+    if(!list.length) target.innerHTML='<div class="empty">'+tr('用 # 添加标题后<br>这里会显示文档大纲','Add headings with # to see the outline here.')+'</div>'
     const min=Math.min(...list.map(h=>h.level))
     for(const h of list){
       const btn=document.createElement('button')
       btn.className='outline-item'+(h.level===min?' root':'')
-      btn.innerHTML='<span class="cut">'+escape(h.text || '无标题')+'</span>'
+      btn.innerHTML='<span class="cut">'+escape(h.text || tr('无标题','Untitled'))+'</span>'
       btn.title=h.text
       btn.style.setProperty('--level',h.level-min)
       btn.dataset.line=h.line

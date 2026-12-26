@@ -3,6 +3,7 @@ import footnote from 'markdown-it-footnote'
 import markdownMath from '@vscode/markdown-it-katex'
 import hljs from 'highlight.js/lib/common'
 import katex from 'katex'
+import {tr,getLanguage} from './i18n.js'
 
 export function escape(s = '') {
   return String(s).replace(/[&<>"']/g, ch => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[ch]))
@@ -18,9 +19,12 @@ export function imageUrl(path, src) {
   if (/^(?:\/\/|\\\\|file:\/\/[^/]|(?!file:|[a-z]:[\\/])[a-z][a-z\d+.-]*:)/i.test(src)) return ''
   return '/image?' + encodeURIComponent(path || '') + '&' + encodeURIComponent(src)
 }
-export function imageHtml(path, src, alt='图片', title='') {
+export function imageHtml(path, src, alt=tr('图片','Image'), title='') {
   const url = imageUrl(path, src)
-  if (!url) return '<span class="blocked-img" title="为保护隐私，未加载外部图片">▧ ' + escape(alt || '网络图片') + ' · 离线</span>'
+  if (!url) {
+    const reason=tr('为保护隐私，未加载外部图片','External image blocked for privacy')
+    return '<span class="blocked-img" title="'+reason+'">▧ '+escape(alt || tr('网络图片','Remote image'))+' · '+tr('离线','Offline')+'</span>'
+  }
   return '<img src="'+escape(url)+'" alt="'+escape(alt)+'"'+(title?' title="'+escape(title)+'"':'')+'>'
 }
 const mathOpts = {trust:false, throwOnError:false, strict:'ignore', maxExpand:750, maxSize:30}
@@ -86,7 +90,7 @@ export function outline(text) {
   return env.headings || []
 }
 export function exportPage(name, article, css) {
-  return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'+
+  return '<!doctype html><html lang="'+getLanguage()+'"><head><meta charset="utf-8">'+
     '<meta name="viewport" content="width=device-width,initial-scale=1">'+
     '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; font-src data:">'+
     '<title>'+escape(name)+'</title><style>'+css+'</style></head><body class="export"><article class="article">'+article+'</article></body></html>'

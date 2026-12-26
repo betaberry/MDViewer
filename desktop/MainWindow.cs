@@ -26,6 +26,7 @@ namespace MDViewer {
         public string[] others { get; set; }
         public bool dirty { get; set; }
         public bool dark { get; set; }
+        public string language { get; set; }
         public bool saveAs { get; set; }
         public bool automatic { get; set; }
     }
@@ -111,7 +112,7 @@ namespace MDViewer {
 #if VERIFY
                             Console.Error.WriteLine("Web process exited: "+e.ProcessFailedKind); ExitCode=1;
 #else
-                            MessageBox.Show(this,"编辑窗口意外退出。请重新打开 MDViewer 检查恢复的草稿。","MDViewer",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                            MessageBox.Show(this,Program.Tr("编辑窗口意外退出。请重新打开 MDViewer 检查恢复的草稿。","The editor closed unexpectedly. Reopen MDViewer to check for recovered drafts."),"MDViewer",MessageBoxButtons.OK,MessageBoxIcon.Warning);
 #endif
                             closing=true; Close();
                         }
@@ -221,15 +222,15 @@ namespace MDViewer {
             return Path.Combine(Program.Storage, html?"export.html":"new-note.md");
 #else
             using (var dlg=new SaveFileDialog()) {
-                dlg.Title=html?"导出独立 HTML":"保存文档";
+                dlg.Title=html?Program.Tr("导出独立 HTML","Export Standalone HTML"):Program.Tr("保存文档","Save Document");
                 dlg.RestoreDirectory=true;
                 dlg.AddExtension=true;
                 dlg.OverwritePrompt=true;
                 dlg.DefaultExt=html?"html":"md";
-                dlg.Filter=html?"HTML 网页 (*.html)|*.html":Files.SaveFilter;
+                dlg.Filter=html?Program.Tr("HTML 网页","HTML page")+" (*.html)|*.html":Files.SaveFilter;
                 if (!String.IsNullOrEmpty(r.path)) dlg.InitialDirectory=Path.GetDirectoryName(r.path);
                 else if (!String.IsNullOrEmpty(r.folder)&& Directory.Exists(r.folder)) dlg.InitialDirectory=Files.Local(r.folder);
-                dlg.FileName=Path.GetFileName(r.name??(html?"文档.html":"未命名.md"));
+                dlg.FileName=Path.GetFileName(r.name??(html?Program.Tr("文档.html","Document.html"):Program.Tr("未命名.md","Untitled.md")));
                 if (dlg.ShowDialog(this)!=DialogResult.OK) return null;
                 return Files.Local(dlg.FileName);
             }
@@ -240,19 +241,19 @@ namespace MDViewer {
             string expected=r.stamp;
             bool choose=path==null || r.saveAs || !opened.ContainsKey(path);
             if (choose) {
-                if (r.automatic) throw new IOException("请先手动选择保存位置。");
+                if (r.automatic) throw new IOException(Program.Tr("请先手动选择保存位置。","Choose a save location first."));
                 var selected=SavePicker(r,false);
                 if (selected==null) return null;
-                if (!Files.IsNote(selected)) throw new IOException("请选择 Markdown 或文本扩展名。");
+                if (!Files.IsNote(selected)) throw new IOException(Program.Tr("请选择 Markdown 或文本扩展名。","Use a Markdown or text file extension."));
                 if (r.others!=null && r.others.Contains(selected,StringComparer.OrdinalIgnoreCase))
-                    throw new IOException("该文件已在另一个标签页中打开，请另存为其他文件。");
+                    throw new IOException(Program.Tr("该文件已在另一个标签页中打开，请另存为其他文件。","This file is open in another tab. Choose a different file."));
                 if (!String.Equals(selected,path,StringComparison.OrdinalIgnoreCase)) expected=Files.Stamp(selected);
                 path=selected;
             }
-            if (!Files.IsNote(path) || String.IsNullOrEmpty(expected)) throw new IOException("没有可用的保存目标。");
+            if (!Files.IsNote(path) || String.IsNullOrEmpty(expected)) throw new IOException(Program.Tr("没有可用的保存目标。","No valid save location is available."));
             byte[] bytes;
             try { bytes=Files.Encode(r.text,r.encoding,r.eol); }
-            catch(EncoderFallbackException) { throw new IOException("当前编码无法表示全部文字，请将底部状态栏的编码改为 UTF-8 后重试。"); }
+            catch(EncoderFallbackException) { throw new IOException(Program.Tr("当前编码无法表示全部文字，请将底部状态栏的编码改为 UTF-8 后重试。","The current encoding cannot represent every character. Choose UTF-8 in the status bar and try again.")); }
             if (!Files.Write(path,bytes,expected)) return new {status="conflict",stamp=Files.Stamp(path)};
             var stamp=Program.Hash(bytes);
             opened[path]=stamp;
@@ -265,16 +266,19 @@ namespace MDViewer {
                     ready=true;
                     InstallExamples();
                     return Paths(startup);
-                case "appearance": SetAppearance(r.dark); return null;
+                case "appearance":
+                    if (r.language!=null) Program.English=r.language=="en";
+                    SetAppearance(r.dark);
+                    return null;
                 case "state":
-                    dirty=r.dirty; Text=(dirty?"●  ":"")+(r.name??"未命名.md")+"  —  MDViewer"; return null;
+                    dirty=r.dirty; Text=(dirty?"●  ":"")+(r.name??Program.Tr("未命名.md","Untitled.md"))+"  —  MDViewer"; return null;
                 case "cancelClose": promptPending=false; return null;
                 case "close": closing=true; Close(); return null;
                 case "drop": return Paths(dropped);
                 case "chooseFiles":
                     using(var dialog=new OpenFileDialog()) {
-                        dialog.Title="打开文档"; dialog.Multiselect=true; dialog.RestoreDirectory=true;
-                        dialog.Filter=Files.NoteFilter+"|Markdown|*.md;*.markdown;*.mdown;*.mkd;*.mkdn;*.mdx|纯文本|*.txt";
+                        dialog.Title=Program.Tr("打开文档","Open Document"); dialog.Multiselect=true; dialog.RestoreDirectory=true;
+                        dialog.Filter=Files.NoteFilter;
                         if (!String.IsNullOrEmpty(r.folder) && Directory.Exists(r.folder)) dialog.InitialDirectory=Files.Local(r.folder);
                         return dialog.ShowDialog(this)==DialogResult.OK ? Paths(dialog.FileNames) : null;
                     }
@@ -293,35 +297,35 @@ namespace MDViewer {
                 case "save": return Save(r);
                 case "pickImage":
                     using(var dialog=new OpenFileDialog()) {
-                        dialog.Title="插入本地图片"; dialog.Filter=Files.ImageFilter; dialog.RestoreDirectory=true;
+                        dialog.Title=Program.Tr("插入本地图片","Insert Local Image"); dialog.Filter=Files.ImageFilter; dialog.RestoreDirectory=true;
                         if (!String.IsNullOrEmpty(r.path)) dialog.InitialDirectory=Path.GetDirectoryName(r.path);
                         if (dialog.ShowDialog(this)!=DialogResult.OK) return null;
                         string file=Files.Local(dialog.FileName);
-                        if (Files.ImageType(file)==null) throw new IOException("不支持此图片格式。");
+                        if (Files.ImageType(file)==null) throw new IOException(Program.Tr("不支持此图片格式。","This image format is not supported."));
                         return new {name=Path.GetFileNameWithoutExtension(file),url=Files.Relative(r.path,file)};
                     }
                 case "pasteImage": {
-                    if (String.IsNullOrEmpty(r.path) || !opened.ContainsKey(r.path)) throw new IOException("请先保存文档。");
+                    if (String.IsNullOrEmpty(r.path) || !opened.ContainsKey(r.path)) throw new IOException(Program.Tr("请先保存文档。","Save the document first."));
                     var data=Convert.FromBase64String(r.text);
                     if(data.Length>Files.MaxSize || data.Length<8 || !data.Take(8).SequenceEqual(new byte[]{137,80,78,71,13,10,26,10}))
-                        throw new IOException("仅支持 16 MB 以内的 PNG 截图。");
+                        throw new IOException(Program.Tr("仅支持 16 MB 以内的 PNG 截图。","Only PNG screenshots up to 16 MB are supported."));
                     var dir=Path.Combine(Path.GetDirectoryName(r.path),Path.GetFileNameWithoutExtension(r.path)+".assets");
                     Directory.CreateDirectory(dir);
-                    if ((File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0) throw new IOException("不能将图片写入链接目录。");
+                    if ((File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0) throw new IOException(Program.Tr("不能将图片写入链接目录。","Images cannot be saved in a linked folder."));
                     var image=Path.Combine(dir,"image-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N").Substring(0,6)+".png");
-                    if (!Files.Write(image,data,"missing")) throw new IOException("图片同名，请重试。");
+                    if (!Files.Write(image,data,"missing")) throw new IOException(Program.Tr("图片同名，请重试。","An image with that name already exists. Try again."));
                     return Files.Relative(r.path,image);
                 }
                 case "follow": {
                     Uri url;
                     if(Uri.TryCreate(r.target,UriKind.Absolute,out url) && (url.Scheme=="https" || url.Scheme=="http" || url.Scheme=="mailto")) {
-                        if(MessageBox.Show(this,"要用系统默认应用打开此链接吗？\r\n\r\n"+url.AbsoluteUri,"外部链接",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
+                        if(MessageBox.Show(this,Program.Tr("要用系统默认应用打开此链接吗？\r\n\r\n","Open this link with the default app?\r\n\r\n")+url.AbsoluteUri,Program.Tr("外部链接","External Link"),MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
                             Process.Start(new ProcessStartInfo(url.AbsoluteUri){UseShellExecute=true});
                         return null;
                     }
                     var local=Files.Resolve(r.path,r.target);
                     if (local!=null && Files.IsNote(local)) return local;
-                    throw new IOException("只支持打开本地 Markdown 文档或网页链接。");
+                    throw new IOException(Program.Tr("只支持打开本地 Markdown 文档或网页链接。","Only local Markdown documents and web links can be opened."));
                 }
                 case "reveal": {
                     var path=Files.Local(r.path);
@@ -335,7 +339,7 @@ namespace MDViewer {
                         using (var output=new MemoryStream()) {
                             if(image==null) return null;
                             image.Save(output,System.Drawing.Imaging.ImageFormat.Png);
-                            if (output.Length>Files.MaxSize) throw new IOException("剪贴板图片较大，请改用「插入图片」。");
+                            if (output.Length>Files.MaxSize) throw new IOException(Program.Tr("剪贴板图片较大，请改用「插入图片」。","The clipboard image is too large. Use Insert Image instead."));
                             return new {image=Convert.ToBase64String(output.ToArray())};
                         }
                     }
@@ -346,13 +350,13 @@ namespace MDViewer {
                 case "export": {
                     var path=SavePicker(r,true);
                     if (path==null) return null;
-                    if(!String.Equals(Path.GetExtension(path),".html",StringComparison.OrdinalIgnoreCase)) throw new IOException("文件名必须以 .html 结尾。");
+                    if(!String.Equals(Path.GetExtension(path),".html",StringComparison.OrdinalIgnoreCase)) throw new IOException(Program.Tr("文件名必须以 .html 结尾。","The file name must end in .html."));
                     Files.Write(path,new UTF8Encoding(false).GetBytes(r.text),null);
                     return path;
                 }
                 case "styles": return Encoding.UTF8.GetString(Program.Resource("article.css"))+Encoding.UTF8.GetString(Program.Resource("math.css"));
                 case "licenses": return Encoding.UTF8.GetString(Program.Resource("notices.txt"));
-                default: throw new InvalidOperationException("未知操作。");
+                default: throw new InvalidOperationException(Program.Tr("未知操作。","Unknown command."));
             }
         }
     }
