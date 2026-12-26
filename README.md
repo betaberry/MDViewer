@@ -31,6 +31,7 @@
 | 加粗、斜体、行内代码 | Ctrl + B、Ctrl + I、Ctrl + E |
 | 插入链接 | Ctrl + K |
 | 一级至六级标题、恢复正文 | Ctrl + 1 至 6、Ctrl + 0 |
+| 打开偏好设置 | Ctrl + ,（逗号） |
 | 切换侧栏、进入专注模式 | Ctrl + Shift + L、F11 |
 | 放大、缩小 | Ctrl + 加号、Ctrl + 减号，也可按住 Ctrl 滚动滚轮 |
 | 打印或保存为 PDF | Ctrl + P |

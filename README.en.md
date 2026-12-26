@@ -94,6 +94,7 @@ $$
 | Heading levels 1–6 / Paragraph | Ctrl + 1 through Ctrl + 6 / Ctrl + 0 |
 | Toggle Source | Ctrl + / |
 | Toggle Read | Ctrl + Shift + V |
+| Open Settings | Ctrl + , (comma) |
 | Toggle sidebar | Ctrl + Shift + L |
 | Toggle focus mode / Exit focus mode | F11 / Esc |
 | Zoom in or out | Ctrl + Plus or Minus, or Ctrl + mouse wheel |

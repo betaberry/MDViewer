@@ -606,7 +606,7 @@ async function settings(){
   }
 }
 async function about(){
-  const choice=await modal('MDViewer 1.3.1',
+  const choice=await modal('MDViewer 1.3.2',
     '<p>适用于 Windows 的本地 Markdown 编辑器。</p><p>点击文字即可编辑。按 Ctrl + / 查看源码，按 Ctrl + Shift + V 切换到阅读视图。</p>',
     [['licenses','第三方许可'],['guide','打开示例笔记'],['cancel','关闭',true]])
   if(choice?.action==='licenses') await modal('第三方许可','<pre>'+escape(await call('licenses'))+'</pre>',[['cancel','关闭',true]])
@@ -621,7 +621,7 @@ function more(anchor){
     null,['save','保存','Save','Ctrl+S'],['saveAs','另存为…','FilePenLine','Ctrl+Shift+S'],
     ['export','导出 HTML…','FileOutput'],['print','打印 / 导出 PDF…','Printer','Ctrl+P'],
     ['reveal','在文件夹中显示','FolderSearch','',!current.path],
-    null,['search','查找与替换','Search','Ctrl+F'],['focus','专注模式','Maximize','F11'],['settings','偏好设置','Settings2'],
+    null,['search','查找与替换','Search','Ctrl+F'],['focus','专注模式','Maximize','F11'],['settings','偏好设置','Settings2','Ctrl+,'],
     null,['help','快捷键','Keyboard','F1'],['about','关于 MDViewer','Info']
   ],run)
 }
@@ -731,11 +731,12 @@ function handleKeys(e){
       return
     }
     const normal={o:'open',n:'new',s:'save',p:'print',w:'close',f:'search',h:'replace',e:'inline',b:'bold',i:'italic',k:'link',
-      '/':current.mode==='source'?'edit':'source','-':'smaller','=':'larger','+':'larger'}
+      ',':'settings','/':current.mode==='source'?'edit':'source','-':'smaller','=':'larger','+':'larger'}
     const shifted={s:'saveAs',o:'folder',v:current.mode==='read'?'edit':'read',l:'side','+':'larger'}
-    id=(e.shiftKey?shifted:normal)[key]
+    const shortcut=key==='，' || e.code==='Comma'?',':key
+    id=(e.shiftKey?shifted:normal)[shortcut]
     if(!e.shiftKey && /^[0-6]$/.test(key)) id='h'+key
-    if(e.target.matches('input,select,textarea') && !['save','search','replace','open'].includes(id)) return
+    if(e.target.matches('input,select,textarea') && !['save','search','replace','open','settings'].includes(id)) return
   }
   if(id){ e.preventDefault();e.stopPropagation(); hideMenu();run(id) }
 }
