@@ -6,17 +6,27 @@ import {drawDiagram} from './diagrams.js'
 import {decorateCode,guardCode} from './codeblocks.js'
 
 class LiveWidget extends WidgetType {
-  constructor(kind, html, from, block=false, to=from) {
+  constructor(kind, html, from, block=false, to=from, selected=false) {
     super()
-    Object.assign(this,{kind,html,from,to,block})
+    Object.assign(this,{kind,html,from,to,block,selected})
   }
-  eq(o) { return this.kind===o.kind && this.html===o.html && this.from===o.from && this.to===o.to && this.block===o.block }
+  sameContent(o) { return this.kind===o.kind && this.html===o.html && this.from===o.from && this.to===o.to && this.block===o.block }
+  eq(o) { return this.sameContent(o) && this.selected===o.selected }
+  updateDOM(box,view,previous) {
+    // Keep the loaded image in place when only its selection changes.
+    if(this.kind!=='picture' || !this.sameContent(previous)) return false
+    box.classList.toggle('is-selected',this.selected)
+    return true
+  }
   toDOM(view) {
     const box=document.createElement(this.block?'div':'span')
     box.className='md-widget md-'+this.kind
     if(this.kind==='diagram') drawDiagram(box,this.html,{view})
     else box.innerHTML=this.html
-    if (this.kind==='check') {
+    if(this.kind==='picture'){
+      box.classList.toggle('is-selected',this.selected)
+      box.title='单击编辑图片路径'
+    } else if (this.kind==='check') {
       box.setAttribute('role','checkbox')
       box.setAttribute('aria-checked', String(!!this.html))
       box.title='切换任务状态'
@@ -25,7 +35,14 @@ class LiveWidget extends WidgetType {
       if(e.button!==0) return
       e.preventDefault()
       const pos=this.from
-      if (this.kind==='check') {
+      if(this.kind==='picture'){
+        let node=syntaxTree(view.state).resolve(pos+1)
+        while(node && node.name!=='Image') node=node.parent
+        const url=node?.getChild('URL')
+        view.dispatch({selection:{anchor:pos,head:this.to},userEvent:'select.pointer'})
+        if(url) box.dispatchEvent(new CustomEvent('edit-image-path',{bubbles:true,
+          detail:{view,anchor:box.querySelector('img,.blocked-img') || box,from:url.from,to:url.to}}))
+      } else if (this.kind==='check') {
         const value=view.state.doc.sliceString(pos+1,pos+2)
         if (/[ xX]/.test(value)) view.dispatch({changes:{from:pos+1,to:pos+2,insert:value===' '?'x':' '},userEvent:'input.task'})
       } else {
@@ -66,13 +83,18 @@ export function livePreview(getPath) {
   function paint(state,hasFocus) {
     const fences=[]
     const doc=state.doc, sel=state.selection.main, tree=syntaxTree(state)
-    if(largeDocument(doc)) return {hasFocus,fences,value:Decoration.none}
-    const ranges=[], math=[], skipped=[]
+    if(largeDocument(doc)) return {hasFocus,fences,value:Decoration.none,pictures:Decoration.none}
+    const ranges=[], pictures=[], math=[], skipped=[]
     const inside=(from,to)=>hasFocus && sel.from<=to && sel.to>=from
     const row=(pos,cls)=>ranges.push(Decoration.line({class:'md-row '+cls}).range(doc.lineAt(pos).from))
     const mark=(a,b,cls,attrs)=>{if(a<b) ranges.push(Decoration.mark({class:cls,attributes:attrs}).range(a,b))}
     const hide=(a,b)=>{if(a<b) ranges.push(Decoration.replace({}).range(a,b))}
-    const widget=(a,b,kind,html,block=false)=>ranges.push(Decoration.replace({widget:new LiveWidget(kind,html,a,block,b),block}).range(a,b))
+    const widget=(a,b,kind,html,block=false)=>{
+      const selected=kind==='picture' && sel.from===a && sel.to===b
+      const range=Decoration.replace({widget:new LiveWidget(kind,html,a,block,b,selected),block}).range(a,b)
+      ranges.push(range)
+      if(kind==='picture') pictures.push(range)
+    }
     const data=(a,b)=>doc.sliceString(a,b)
     const skipSpace=(pos,end)=>pos<end && /[ \t]/.test(data(pos,pos+1))?pos+1:pos
     const templated=(line)=>/^(\s{0,3})\$\$/.test(line.text)
@@ -163,14 +185,12 @@ export function livePreview(getPath) {
           return false
         }
         case 'Image': {
-          if(!active){
-            const url=n.node.getChild('URL')
+          const url=n.node.getChild('URL')
+          if(url){
             const alt=data(from+2,to).split(']')[0]
-            if(url){
-              const src=data(url.from,url.to).replace(/^<|>$/g,'')
-              const block=from===doc.lineAt(from).from && to===doc.lineAt(to).to
-              widget(from,to,'picture',imageHtml(getPath(),src,alt),block)
-            }
+            const src=data(url.from,url.to).replace(/^<|>$/g,'')
+            const block=from===doc.lineAt(from).from && to===doc.lineAt(to).to
+            widget(from,to,'picture',imageHtml(getPath(),src,alt),block)
           }
           return false
         }
@@ -231,7 +251,7 @@ export function livePreview(getPath) {
       }
     }})
     for(const [a,b,tex] of math) widget(a,b,'formula',formula(tex))
-    return {hasFocus,fences,value:Decoration.set(ranges,true)}
+    return {hasFocus,fences,value:Decoration.set(ranges,true),pictures:Decoration.set(pictures,true)}
   }
   const field=StateField.define({
     create:state=>paint(state,false),
@@ -246,5 +266,7 @@ export function livePreview(getPath) {
     },
     provide:field=>EditorView.decorations.from(field,v=>v.value)
   })
-  return [field,guardCode(field),EditorView.focusChangeEffect.of((state,focus)=>focused.of(focus))]
+  return [field,guardCode(field),
+    EditorView.atomicRanges.of(view=>view.state.field(field).pictures),
+    EditorView.focusChangeEffect.of((state,focus)=>focused.of(focus))]
 }

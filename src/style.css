@@ -177,7 +177,13 @@ body.focus {--page-top:58px}
 .md-widget {cursor:text;white-space:normal}
 .md-widget img {max-width:100%;max-height:70vh;object-fit:contain;cursor:pointer}
 div.md-picture {line-height:1.1;padding:3px 0}
+.md-picture.is-selected :is(img,.blocked-img) {outline:2px solid var(--accent);outline-offset:2px}
 span.md-picture img {max-width:min(45%,320px);vertical-align:middle}
+#image-path-editor {position:fixed;z-index:45;display:flex;align-items:center;gap:4px;width:min(680px,100vw - 24px);padding:7px;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);font:13px var(--ui)}
+#image-path-editor label {padding:0 6px;color:var(--muted);white-space:nowrap}
+#image-path {flex:1;min-width:0;height:31px;padding:0 8px;border-radius:6px;border:1px solid var(--border);background:var(--paper);color:var(--ink);font:13px var(--mono);user-select:text}
+#image-path-editor button {flex-shrink:0}
+@media print {#image-path-editor {display:none}}
 .md-widget.md-check {display:inline-flex;width:1.02em;height:1.02em;vertical-align:-.12em;align-items:center;justify-content:center;position:relative;margin:.08em .19em .08em .1em;cursor:pointer;border-radius:4px;border:1.5px solid var(--faint);font-family:var(--ui);line-height:1}
 .md-check:hover {border-color:var(--accent);background:var(--chosen)}
 .md-check[aria-checked=true] {color:var(--paper);font-weight:650;vertical-align:middle;top:-.1em;border-color:var(--accent);background:var(--accent)}

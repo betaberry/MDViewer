@@ -33,6 +33,7 @@ await ctx.exposeBinding('nativeApi',async(s,req)=>{
       files.set(path,req.text)
       return {status:'saved',path,stamp:stamp(req.text)}
     }
+    case 'pickImage':return {name:'本地图片',url:'新文件夹/本地图片.png'}
     case 'paste':return {text:'右键粘贴\r\n测试'}
     case 'stamp':return stamp(files.get(req.path))
     case 'print': printed++; return null
@@ -367,6 +368,62 @@ try {
   assert.match(await svg(rendered.first()),/改完/)
   assert.equal(requests.filter(r=>r==='worker').length,1)
   console.log('Mermaid editing, zoom, errors, themes, five chart types, print and standalone offline export passed.')
+  await keys('Control+n')
+  await waitMode('edit')
+  const imageNote='初始情况如下\n\n![环境](anaconda.assets/image-20210819135110294.png "环境截图")\n\n行内 ![示例](<山岚.png>) 图片'
+  await page.keyboard.insertText(imageNote)
+  const pictures=input.locator('.md-picture img')
+  const imagePath=page.locator('#image-path-editor #image-path')
+  const imageSource=async()=>(await input.locator('.cm-line').allTextContents()).join('\n')
+  const expectPictures=async()=>{
+    assert.equal(await pictures.count(),2)
+    assert.doesNotMatch(await input.innerText(),/!\[|anaconda\.assets|山岚\.png/)
+    await pictures.evaluateAll(images=>Promise.all(images.map(image=>image.decode())))
+    assert.ok(await pictures.evaluateAll(images=>images.every(img=>img.naturalWidth>0 && img.getBoundingClientRect().width>0)))
+  }
+  await expectPictures()
+  for(const [index,kind] of ['div','span'].entries()){
+    await input.locator(kind+'.md-picture img').click()
+    await imagePath.waitFor()
+    assert.ok(await imagePath.evaluate(el=>el===document.activeElement))
+    assert.equal(await imagePath.inputValue(),index===0?'anaconda.assets/image-20210819135110294.png':'山岚.png')
+    await expectPictures()
+    if(index===0) await shot('image-selected')
+    await imagePath.fill('取消这次修改.png')
+    await expectPictures()
+    await keys('Escape')
+    await imagePath.waitFor({state:'hidden'})
+    assert.ok(await input.evaluate(el=>el===document.activeElement))
+    for(const key of ['ArrowLeft','ArrowRight','ArrowLeft']){
+      await keys(key)
+      await expectPictures()
+    }
+  }
+  await keys('Control+/')
+  await waitMode('source')
+  assert.equal(await imageSource(),imageNote)
+  await keys('Control+/')
+  await waitMode('edit')
+  await expectPictures()
+  await pictures.first().click()
+  await imagePath.fill('环境截图/新的 图片.png')
+  await keys('Enter')
+  await imagePath.waitFor({state:'hidden'})
+  await expectPictures()
+  await keys('Control+/')
+  await waitMode('source')
+  assert.equal(await imageSource(),imageNote.replace('anaconda.assets/image-20210819135110294.png','环境截图/新的%20图片.png'))
+  await keys('Control+z')
+  assert.equal(await imageSource(),imageNote)
+  await hit('edit')
+  await pictures.last().click()
+  await page.locator('#image-path-editor [aria-label="选择本地图片"]').click()
+  await page.waitForFunction(()=>document.getElementById('image-path')?.value==='新文件夹/本地图片.png')
+  await page.locator('#image-path-editor [type=submit]').click()
+  await expectPictures()
+  await hit('source')
+  assert.equal(await imageSource(),imageNote.replace('<山岚.png>','<新文件夹/本地图片.png>'))
+  console.log('Images stay visible while editing paths. Cancel, choose, commit, undo and source checks passed.')
   assert.deepEqual(errors,[])
   assert.deepEqual(unexpected,[])
   writeFileSync('build/ui-success.log',new Date().toISOString())

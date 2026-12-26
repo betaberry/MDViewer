@@ -6,6 +6,7 @@ import {drawAll,refreshDiagrams} from './diagrams.js'
 import {render, outline, escape, countWords, leaf, key, fileId, exportPage} from './markdown.js'
 import {parseGrid,startGrid} from './table.js'
 import {gridDialog} from './grid.js'
+import {editImagePath,closeImagePath} from './image-path.js'
 import {largeDocument,refreshLive} from './live.js'
 import {createEditor, format, undoDepth, redoDepth, searchFor, closeSearchPanel, selected, insert, insertBlock} from './editor.js'
 import {$, say, fail, hideMenu, popup, modal, languageDialog, tablePicker, ask, formats, buildTools, Sidebar} from './ui.js'
@@ -123,6 +124,7 @@ function modified(t) {
 }
 function updated(t,update){
   if (update.docChanged){
+    if(t===current) closeImagePath()
     modified(t)
     clearTimeout(t.infoTimer)
     t.infoTimer=setTimeout(()=>info(t),220)
@@ -189,6 +191,7 @@ function fillReader(t){
   }
 }
 function showMode(t){
+  closeImagePath()
   for(const b of $('modes').querySelectorAll('button')){
     b.classList.toggle('active',b.dataset.do===t.mode)
     b.setAttribute('aria-pressed',String(b.dataset.do===t.mode))
@@ -511,7 +514,7 @@ async function settings(){
   applyPrefs()
 }
 async function about(){
-  const choice=await modal('MDViewer 1.1.2',
+  const choice=await modal('MDViewer 1.1.4',
     '<p>适用于 Windows 的本地 Markdown 编辑器。</p><p>点击文字即可编辑。按 Ctrl + / 查看源码，按 Ctrl + Shift + V 切换到阅读视图。</p>',
     [['licenses','第三方许可'],['guide','打开示例笔记'],['cancel','关闭',true]])
   if(choice?.action==='licenses') await modal('第三方许可','<pre>'+escape(await call('licenses'))+'</pre>',[['cancel','关闭',true]])
@@ -609,7 +612,7 @@ async function perform(id,anchor=doButton(id)){
 }
 
 function handleKeys(e){
-  if(e.isComposing || e.altKey || !current || document.querySelector('dialog[open]')) return
+  if(e.isComposing || e.altKey || !current || document.querySelector('dialog[open]') || e.target.closest?.('#image-path-editor')) return
   const key=e.key.toLowerCase()
   if(key==='escape'){
     if(!$('menu').hidden){e.preventDefault();hideMenu();return}
@@ -682,6 +685,7 @@ function contextMenu(e) {
 }
 function events(){
   $('stage').addEventListener('contextmenu',contextMenu)
+  $('stage').addEventListener('edit-image-path',e=>editImagePath(current,e.detail,cleanUrl,run))
   $('stage').addEventListener('edit-code-language',e=>codeLanguage(e.detail).catch(fail))
   $('stage').addEventListener('edit-table',e=>{
     const t=current, {view,from,to,r,c}=e.detail

@@ -61,6 +61,15 @@ namespace MDViewer {
       await Task.Delay(300);
       using(var file=File.Create(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"desktop.png")))
          await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,file);
+      await core.ExecuteScriptAsync("window.guideImage=document.querySelector('.md-picture img');guideImage.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0,cancelable:true}))");
+      await WaitFor("guideImage===document.querySelector('.md-picture.is-selected img') && guideImage.naturalWidth>1000 && !testApp.tab.dirty && testApp.tab.view.state.sliceDoc(testApp.tab.view.state.selection.main.from,testApp.tab.view.state.selection.main.to)==='![山岚](山岚.png)'","Clicking selects the image reference without reloading it or editing the note");
+      await WaitFor("document.getElementById('image-path')?.value==='山岚.png' && guideImage.isConnected","Image preview and current path are visible together");
+      string sampleDir=Path.Combine(Program.Storage,"示例笔记");
+      File.Copy(Path.Combine(sampleDir,"山岚.png"),Path.Combine(sampleDir,"山岚 副本.png"));
+      await core.ExecuteScriptAsync("document.getElementById('image-path').value='山岚 副本.png';document.querySelector('#image-path-editor [type=submit]').click()");
+      await WaitFor("testApp.tab.dirty && testApp.tab.view.state.doc.toString().includes('![山岚](山岚%20副本.png)') && document.querySelector('.md-picture img')?.naturalWidth>1000","Edited path loads a local file with a space in its name");
+      await core.ExecuteScriptAsync("testApp.run('undo')");
+      await WaitFor("!testApp.tab.dirty && testApp.tab.view.state.doc.toString().includes('![山岚](山岚.png)')","Undo restores the original image path");
       await core.ExecuteScriptAsync("document.querySelector('[title$=\\\"Mermaid 图表.md\\\"]').click()");
       await WaitFor("testApp.tab.name==='Mermaid 图表.md' && document.querySelector('.doc:not([hidden]) .md-diagram img')?.naturalWidth>0","Mermaid preview works in editor");
       await core.ExecuteScriptAsync("testApp.run('read')");

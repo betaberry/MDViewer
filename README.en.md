@@ -74,7 +74,7 @@ $$
 ## Tables, images, and sharing
 
 - **Tables.** Choose the table size from the toolbar. Click an existing cell to edit the table, adjust column alignment, or paste tab-separated cells from a spreadsheet. Alt-click the table to edit its Markdown directly.
-- **Images.** The image button inserts a local file reference. Saved notes use relative paths for images on the same drive. Pasting a PNG screenshot into `Project.md` writes the image to a sibling folder named `Project.assets`. Undoing the reference leaves the image on disk. Keep the relative paths intact when moving or copying the note.
+- **Images.** Click an image in Edit to show its path while keeping the preview visible. Edit the path directly or use the folder button to pick a local image. Press Enter to apply or Esc to cancel. The image button inserts a local file reference. Saved notes use relative paths for images on the same drive. Pasting a PNG screenshot into `Project.md` writes the image to a sibling folder named `Project.assets`. Undoing the reference leaves the image on disk. Keep the relative paths intact when moving or copying the note.
 - **Links.** Ctrl-click a link in Edit or click it in Read. Relative links to Markdown files open in MDViewer. Web and email links ask for confirmation before opening an external app.
 - **HTML and PDF.** Choose **…** → **导出 HTML** to create a self-contained page with local images, diagrams, and math fonts. Check the embedded content before sharing. Press **Ctrl + P** to print or choose a PDF destination in the print dialog.
 
