@@ -83,11 +83,11 @@ test('Mermaid fences stay inert until a view requests a diagram',()=>{
   assert.deepEqual(headings,outline(md))
 })
 
-test('all five included Mermaid examples and the guide snippet render',async()=>{
+test('all five included Mermaid examples and both README snippets render',async()=>{
   const {createMermaid}=await import('mermaid')
   const api=createMermaid()
   api.initialize({startOnLoad:false,securityLevel:'stricter'})
-  for(const [name,count] of [['examples/Mermaid 图表.md',5],['README.md',1]]){
+  for(const [name,count] of [['examples/Mermaid 图表.md',5],['README.md',1],['README.en.md',1]]){
     const doc=readFileSync(new URL('../'+name,import.meta.url),'utf8').replaceAll('\r\n','\n')
     const blocks=Array.from(doc.matchAll(/^\x60{3}mermaid\n([\s\S]*?)^\x60{3}$/gm))
     assert.equal(blocks.length,count,name)

@@ -1,5 +1,7 @@
 # MDViewer
 
+**简体中文** · [English](README.en.md)
+
 一款用于 Windows 的本地 Markdown 编辑器。双击项目根目录的 **MDViewer.exe** 即可启动，按 **Ctrl + O** 打开自己的笔记。也可以把文件或文件夹拖进窗口，或拖到程序图标上。从 GitHub 下载源码后，请先按[运行与构建](#运行与构建)的步骤生成程序。
 
 ![MDViewer 编辑界面](docs/preview.png)
