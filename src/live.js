@@ -14,6 +14,12 @@ class LiveWidget extends WidgetType {
   sameContent(o) { return this.locale===o.locale && this.kind===o.kind && this.html===o.html && this.from===o.from && this.to===o.to && this.block===o.block }
   eq(o) { return this.sameContent(o) && this.selected===o.selected }
   updateDOM(box,view,previous) {
+    // Keep the native editor (including its IME session and selection) mounted
+    // during a cell edit. Structural edits still redraw the whole table.
+    if(this.kind==='table' && previous.kind==='table' && previous.from===this.from && box.classList.contains('grid-writing')){
+      box.dataset.tableTo=this.to
+      return true
+    }
     // Keep the loaded image in place when only its selection changes.
     if(this.kind!=='picture' || !this.sameContent(previous)) return false
     box.classList.toggle('is-selected',this.selected)
@@ -24,6 +30,10 @@ class LiveWidget extends WidgetType {
     box.className='md-widget md-'+this.kind
     if(this.kind==='diagram') drawDiagram(box,this.html,{view})
     else box.innerHTML=this.html
+    if(this.kind==='table'){
+      box.dataset.tableFrom=this.from
+      box.dataset.tableTo=this.to
+    }
     if(this.kind==='picture'){
       box.classList.toggle('is-selected',this.selected)
       box.title=tr('单击编辑图片路径','Click to edit the image path')
@@ -33,7 +43,7 @@ class LiveWidget extends WidgetType {
       box.title=tr('切换任务状态','Toggle task status')
     } else box.title=this.kind==='table'?tr('点击编辑单元格，按住 Alt 点击编辑原文','Click to edit a cell or Alt-click to edit the Markdown'):tr('点击编辑','Click to edit')
     box.addEventListener('mousedown',e=>{
-      if(e.button!==0) return
+      if(e.button!==0 || (e.target.id==='grid-input' && !e.altKey)) return
       e.preventDefault()
       const pos=this.from
       if(this.kind==='picture'){
@@ -53,13 +63,13 @@ class LiveWidget extends WidgetType {
           if(cell){
             const row=cell.parentElement.rowIndex
             if(!e.altKey && !box.dispatchEvent(new CustomEvent('edit-table',{bubbles:true,cancelable:true,
-              detail:{view,from:pos,to:this.to,r:row,c:cell.cellIndex}}))) return
+              detail:{view,cell}}))) return
             const n=view.state.doc.lineAt(pos).number+(row>0?row+1:0)
             if(n<=view.state.doc.lines){
               const line=view.state.doc.line(n)
               const pipes=Array.from(line.text.matchAll(/(?<!\\)\|/g),x=>x.index)
               const start=pipes[cell.cellIndex-(/^\s*\|/.test(line.text)?0:1)]??-1
-              anchor=line.from+start+1
+              anchor=Math.max(pos+1,line.from+start+1)
             }
           }
         }
@@ -222,7 +232,9 @@ export function livePreview(getPath) {
           if(!active) widget(from,to,'rule','<hr>',true)
           return false
         case 'Table':
-          if(!active) widget(from,to,'table',render(data(from,to),getPath()).html,true)
+          // With no preceding line, position zero is the only place to park
+          // the caret before a table. Alt-click always places it inside.
+          if(!active || (from===0 && sel.empty && sel.head===0)) widget(from,to,'table',render(data(from,to),getPath()).html,true)
           else for(let i=doc.lineAt(from).number;i<=doc.lineAt(to).number;i++) row(doc.line(i).from,'md-grid')
           return false
         case 'CodeBlock':

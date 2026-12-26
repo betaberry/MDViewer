@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {markdownLanguage} from '@codemirror/lang-markdown'
 import {render, outline, escape, imageUrl, exportPage, countWords, slug} from '../src/markdown.js'
 
 test('renders headings, Markdown, task lists, footnotes, syntax and math',()=>{
@@ -60,7 +61,7 @@ test('guide can be read without external fonts, scripts or images',()=>{
   assert.doesNotMatch(css,/url\(fonts/)
 })
 
-import {parseGrid, serializeGrid,startGrid} from '../src/table.js'
+import {parseGrid,serializeGrid,startGrid,updateCellText,applyGridAction,canGridAction,pasteGrid,gridLimits} from '../src/table.js'
 test('table editing retains alignment and Markdown, protects literal pipes',()=>{
   const source='| 名称 | 价格 | 备注 |\n| :--- | ---: | :---: |\n| 绿茶 | 12 | **熟客** \\| 2 人 |'
   const parsed=parseGrid(source)
@@ -70,6 +71,97 @@ test('table editing retains alignment and Markdown, protects literal pipes',()=>
   fresh.rows[2][0]='一个 | 两个'
   assert.equal(parseGrid(serializeGrid(fresh)).rows[2][0],'一个 \\| 两个')
   assert.equal(parseGrid('|a|b|\n|--|--|\n|1|2|3|'),null)
+})
+
+test('inline updates preserve all other Markdown, delimiters, padding and line endings',()=>{
+  const source=' Name  | Value | Tail \r\n :-- | -: | :-: \r\n **a** | `x`  | keep\\|this\r\none'
+  const changed=updateCellText(source,1,1,'a||b\\|c')
+  assert.equal(changed,source.replace('`x`','a\\|\\|b\\|c'))
+  assert.equal(updateCellText(changed,1,1,'a||b\\|c'),changed)
+  assert.deepEqual(parseGrid(changed).rows[1],['**a**','a\\|\\|b\\|c','keep\\|this'])
+  const padded=updateCellText(changed,2,2,'more')
+  assert.ok(padded.startsWith(changed))
+  assert.deepEqual(parseGrid(padded).rows[2],['one','','more'])
+  assert.deepEqual(parseGrid(padded).align,['left','right','center'])
+})
+
+test('empty edge cells and trailing backslashes do not change table shape',()=>{
+  const source='A | B\n--- | ---\none | two'
+  const changed=updateCellText(updateCellText(source,0,0,''),1,1,'')
+  assert.deepEqual(parseGrid(changed).rows,[['','B'],['one','']])
+  assert.equal((render(changed).html.match(/<th>/g)||[]).length,2)
+  const slash=updateCellText('|a|b|\n|--|--|\n|x|y|',1,0,'C:\\')
+  assert.deepEqual(parseGrid(slash).rows[1],['C:\\','y'])
+  assert.ok(render(slash).html.includes('<td>y</td>'))
+  const pipes=updateCellText(slash,1,0,'\\\\|\\|')
+  assert.deepEqual(parseGrid(pipes).rows[1],['\\\\\\|\\|','y'])
+  assert.equal(updateCellText(source,-1,0,'invalid'),source)
+  assert.equal(updateCellText(source,1,2,'invalid'),source)
+})
+
+test('block starters in a bare first cell cannot split the rest of a table',()=>{
+  for(const [line,value] of [['old  | keep','<div>'],['old  | keep','<!--'],['old  | keep','$$'],['old','-'],['old','***']]){
+    const source='A | B\n--- | ---\n'+line+'\nnext | row'
+    const updated=updateCellText(source,1,0,value)
+    assert.equal(updated,source.replace('old',()=>'|'+value))
+    const first=markdownLanguage.parser.parse(updated).topNode.firstChild
+    assert.equal(first.name,'Table')
+    assert.equal(first.to,updated.length)
+    assert.match(render(updated).html,/<td>next<\/td>\s*<td>row<\/td>/)
+  }
+})
+
+test('ambiguous backslash separators fall back to source without changing another column',()=>{
+  for(const count of [1,2,3,4]){
+    const value='xx'+'\\'.repeat(count)
+    const short='A | B | C\n--- | --- | ---\n'+value
+    const padded=updateCellText(short,1,2,'last')
+    assert.deepEqual(parseGrid(padded).rows[1],[value,'','last'])
+    assert.match(render(padded).html,/<td><\/td>\s*<td>last<\/td>/)
+    const source='|a|b|\n|---|---|\n|'+value+'|yy|'
+    if(count%2){
+      assert.deepEqual(parseGrid(source).rows[1],[value+'|yy',''])
+    } else {
+      assert.equal(parseGrid(source),null)
+      assert.equal(updateCellText(source,1,1,'new'),source)
+      assert.deepEqual(parseGrid(source.replace('|yy',' |yy')).rows[1],[value,'yy'])
+    }
+  }
+})
+
+test('table actions retain column alignment, protect the header and keep a valid selection',()=>{
+  const grid=parseGrid('| a | b |\n| :-- | --: |\n| x | y |')
+  const original=structuredClone(grid)
+  assert.equal(applyGridAction(grid,0,1,'del-row'),null)
+  assert.deepEqual(applyGridAction(grid,0,0,'add-col'),{r:0,c:1})
+  assert.deepEqual(grid.align,['left','','right'])
+  assert.deepEqual(grid.rows[1],['x','','y'])
+  assert.deepEqual(applyGridAction(grid,1,1,'align-center'),{r:1,c:1})
+  assert.deepEqual(parseGrid(serializeGrid(grid)).align,['left','center','right'])
+  applyGridAction(grid,1,1,'align-default')
+  assert.equal(grid.align[1],'')
+  assert.deepEqual(applyGridAction(grid,1,1,'add-row'),{r:2,c:1})
+  assert.deepEqual(grid.rows[2],['','',''])
+  assert.deepEqual(applyGridAction(grid,2,1,'del-row'),{r:1,c:1})
+  assert.deepEqual(applyGridAction(grid,1,1,'del-col'),{r:1,c:1})
+  assert.deepEqual(grid,original)
+  assert.deepEqual(applyGridAction(grid,1,1,'del-col'),{r:1,c:0})
+  assert.equal(canGridAction(grid,1,0,'del-col'),false)
+  assert.equal(applyGridAction(grid,1,0,'del-col'),null)
+})
+
+test('TSV paste grows only within limits and rejects oversize changes atomically',()=>{
+  const grid=startGrid(2,2)
+  assert.ok(pasteGrid(grid,1,1,'one\t中文 | 内容\r\ntwo\t**bold**\r\n'))
+  assert.deepEqual(grid.rows.slice(1),[['','one','中文 | 内容'],['','two','**bold**']])
+  assert.deepEqual(parseGrid(serializeGrid(grid)).rows[1],['','one','中文 \\| 内容'])
+  const before=structuredClone(grid)
+  assert.equal(pasteGrid(grid,1,1,'x\t'.repeat(gridLimits.cols)),false)
+  assert.equal(pasteGrid(grid,1,1,'x\n'.repeat(gridLimits.rows)),false)
+  assert.deepEqual(grid,before)
+  const full=startGrid(gridLimits.rows,gridLimits.cols)
+  assert.equal(canGridAction(full,1,1,'add-col'),false)
+  assert.equal(canGridAction(full,1,1,'add-row'),false)
 })
 
 test('Mermaid fences stay inert until a view requests a diagram',()=>{

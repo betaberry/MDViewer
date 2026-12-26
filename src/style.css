@@ -279,18 +279,24 @@ input {accent-color:var(--accent)}
   #printing {display:block!important;color:#222;--title:#111;--ink:#222;--muted:#555;--chip:#f4f5f5;--quote:#f5f6f6;--rule:#cdd2d0;--line:#ddd;--accent:#006aba;--comment:#616975;--link:#006aba;--paper:#fff;--code:#8d3b54;--kw:#8d4e9a;--str:#a31515;--num:#b45939;--fn:#2868a7;--attr:#83601d}
 }
 
-#dialog:has(#cell-editor) {width:min(840px,92vw);max-width:92vw}
-#grid-actions {display:flex;align-items:center;gap:6px;padding:0 0 11px;color:var(--muted);font-size:13px}
-#grid-actions button {font-size:13px;color:var(--ink);background:var(--soft)}
-#grid-actions button:hover:not(:disabled) {background:var(--chosen);color:var(--chosen-ink)}
-#cell-editor {overflow:auto;max-height:50vh;border:1px solid var(--border);border-radius:8px}
-#cell-editor table {width:100%;border-collapse:collapse}
-#cell-editor th {position:sticky;top:0;background:var(--chip)}
-#cell-editor :is(th,td) {padding:0;border:1px solid var(--line);min-width:130px}
-#cell-editor tbody tr:first-child {font-weight:600}
-#cell-editor input, #dialog #cell-editor select {min-width:120px;width:100%;height:36px;padding:0 10px;background:transparent;color:var(--ink);border:0;border-radius:0}
-#dialog #cell-editor select {font-size:13px;color:var(--muted);font-weight:500;background:var(--chip)}
-#cell-editor input:focus {background:var(--quote)}
+#toolbar:has(#grid-actions:not([hidden])) #formats > :not([data-do=undo],[data-do=redo],.sep.priority-0) {display:none}
+@container main (max-width:940px) {#toolbar:has(#grid-actions:not([hidden])) #formats {display:none}}
+#grid-actions {display:flex;align-items:center;gap:3px;min-width:0}
+#grid-actions button {height:30px;padding:0 8px;gap:6px;white-space:nowrap;font-size:13px}
+#grid-actions [data-grid=align] {gap:3px}
+#grid-actions [data-grid=done] {background:var(--chosen);color:var(--chosen-ink);font-weight:550}
+#grid-actions [data-grid=done]:hover {background:var(--btn);color:var(--btn-ink)}
+#grid-actions [data-grid^=del-]:hover:not(:disabled) {color:var(--warning)}
+@container main (max-width:820px) {#grid-actions button {padding:0 5px;gap:4px} #grid-actions [data-grid=done] span {display:none}}
+@container main (max-width:752px) {#grid-actions button span {display:none} #grid-actions button {padding:0 7px}}
+@container main (max-width:500px) {#grid-actions {gap:0} #grid-actions .sep {display:none} #grid-actions button {padding:0 5px}}
+.md-table :is(th,td) {min-width:5em}
+.md-table :is(th,td):empty::before {content:'\00a0'}
+.md-table .grid-active {position:relative}
+.md-table .grid-mirror {display:block;visibility:hidden;min-width:2ch;white-space:pre-wrap;overflow-wrap:anywhere}
+#grid-input {position:absolute;inset:0;width:100%;height:100%;margin:0;border:0;outline:0;border-radius:0;resize:none;
+  font:inherit;color:inherit;text-align:inherit;padding:inherit;background:var(--quote);caret-color:var(--accent);
+  box-shadow:inset 0 0 0 1.5px var(--accent);overflow:hidden;overflow-wrap:anywhere;user-select:text}
 .md-table :is(th,td):hover {box-shadow:inset 0 0 0 1px var(--accent);background:var(--quote)}
 
 .article pre .copy-code {position:absolute;right:8px;top:7px;height:26px;font:12px var(--ui);padding:0 9px;color:var(--muted);border:1px solid var(--border);background:var(--paper);opacity:0;transition:opacity .15s}

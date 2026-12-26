@@ -77,7 +77,9 @@ $$
 
 ## Tables, images, and sharing
 
-- **Tables.** Choose the table size from the toolbar. Click an existing cell to edit the table, adjust column alignment, or paste tab-separated cells from a spreadsheet. Alt-click the table to edit its Markdown directly.
+- **Tables.** Choose a size from the toolbar or click any cell in Edit mode to type in place. Use Tab and Shift + Tab to move between cells. Enter moves down and adds a row at the bottom. Press Esc, click Done, or click outside the table to finish. Changes are kept and can be undone with Ctrl + Z.
+  - Use the table toolbar or right-click a cell to insert a row below, insert a column to the right, delete the current row or column, or set column alignment. The header row and last column are protected.
+  - Paste tab-separated data from a spreadsheet into a cell. Alt-click a cell to edit the Markdown directly, or switch to Source mode for complex tables.
 - **Images.** Click an image in Edit to show its path while keeping the preview visible. Edit the path directly or use the folder button to pick a local image. Press Enter to apply or Esc to cancel. The image button inserts a local file reference. Saved notes use relative paths for images on the same drive. Pasting a PNG screenshot into `Project.md` writes the image to a sibling folder named `Project.assets`. Undoing the reference leaves the image on disk. Keep the relative paths intact when moving or copying the note.
 - **Links.** Ctrl-click a link in Edit or click it in Read. Relative links to Markdown files open in MDViewer. Web and email links ask for confirmation before opening an external app.
 - **HTML and PDF.** Choose **…** → **导出 HTML** to create a self-contained page with local images, diagrams, and math fonts. Check the embedded content before sharing. Press **Ctrl + P** to print or choose a PDF destination in the print dialog.

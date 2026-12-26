@@ -11,7 +11,7 @@ using Microsoft.Web.WebView2.Core;
 [assembly: AssemblyTitle("MDViewer")]
 [assembly: AssemblyProduct("MDViewer")]
 [assembly: AssemblyDescription("本地 Markdown 编辑器")]
-[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
 
 namespace MDViewer {
     internal static class Program {

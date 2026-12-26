@@ -143,6 +143,17 @@ namespace MDViewer {
       await core.ExecuteScriptAsync(setAutoSave+"('off')");
       await core.ExecuteScriptAsync("testApp.run('reload');document.querySelector('#dialog button[value=reload]').click()");
       await WaitFor("!testApp.tab.dirty && testApp.tab.view.state.doc.toString()==='# 磁盘版本'","Reload resolves the autosave conflict");
+      await core.ExecuteScriptAsync("testApp.tab.view.dispatch({selection:{anchor:0},changes:{from:testApp.tab.view.state.doc.length,insert:'\\n\\n| 操作 | 快捷键 |\\n| --- | --- |\\n| 打开 | Ctrl+O |\\n'}})");
+      await WaitFor("document.querySelector('.doc:not([hidden]) .md-table td')","Markdown table rendered in the editor");
+      await core.ExecuteScriptAsync("document.querySelector('.doc:not([hidden]) .md-table td').dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0,cancelable:true}))");
+      await WaitFor("document.getElementById('grid-input')?.value==='打开' && !document.querySelector('dialog[open]')","Table cell opens inline without a dialog");
+      await core.ExecuteScriptAsync("(()=>{const cell=document.getElementById('grid-input');cell.value='打开文档';cell.dispatchEvent(new Event('input',{bubbles:true}))})()");
+      await core.ExecuteScriptAsync("document.querySelector('#grid-actions [data-grid=add-row]').click()");
+      await WaitFor("document.querySelectorAll('.doc:not([hidden]) .md-table tbody tr').length===2 && !document.querySelector('dialog[open]')","Table toolbar inserts a row in place");
+      await core.ExecuteScriptAsync("testApp.run('save')");
+      await WaitFor("!testApp.tab.dirty && !testApp.tab.saving","Inline table changes saved");
+      var editedTable=Files.Read(created.path).text;
+      SelfTest.Expect(editedTable.Contains("| 打开文档 | Ctrl+O |") && editedTable.Split('\n').Count(line=>line.StartsWith("|"))==4,"Edited cell and inserted row verified on disk");
       await core.ExecuteScriptAsync("testApp.tab.view.dispatch({changes:{from:0,insert:'未保存'}})");
       await WaitFor("testApp.tab.dirty","Unsaved edits marked");
       await Task.Delay(130);

@@ -7,8 +7,8 @@ import {icon, hydrate} from './icons.js'
 import {themePicker,darkTheme,resolvedTheme,watchSystemTheme} from './themes.js'
 import {drawAll,refreshDiagrams} from './diagrams.js'
 import {render, outline, escape, countWords, leaf, key, fileId, exportPage} from './markdown.js'
-import {parseGrid,startGrid} from './table.js'
-import {gridDialog} from './grid.js'
+import {startGrid,serializeGrid} from './table.js'
+import {beginTable,endTable,focusTable,tableContext} from './grid.js'
 import {editImagePath,closeImagePath} from './image-path.js'
 import {largeDocument,refreshLive} from './live.js'
 import {createEditor, format, undoDepth, redoDepth, searchFor, closeSearchPanel, selected, insert, insertBlock} from './editor.js'
@@ -237,6 +237,7 @@ function fillReader(t){
   }
 }
 function showMode(t){
+  endTable()
   closeImagePath()
   for(const b of $('modes').querySelectorAll('button')){
     b.classList.toggle('active',b.dataset.do===t.mode)
@@ -296,6 +297,7 @@ function switchTo(t,focus=false){
   if(t.mode==='read') highlightScroll(t)
 }
 function discard(t) {
+  if(current===t) endTable()
   t.autoSave.cancel()
   clearTimeout(t.infoTimer)
   clearTimeout(t.draftTimer)
@@ -583,6 +585,7 @@ function updateAutoSave(next,applyPending){
 }
 function changeLanguage(value){
   if(value===getLanguage()) return
+  endTable()
   setLanguage(value)
   hideMenu()
   closeImagePath()
@@ -648,7 +651,7 @@ async function settings(){
   }
 }
 async function about(){
-  const choice=await modal('MDViewer 1.4.0',
+  const choice=await modal('MDViewer 1.5.0',
     tr('<p>适用于 Windows 的本地 Markdown 编辑器。</p><p>点击文字即可编辑。按 Ctrl + / 查看源码，按 Ctrl + Shift + V 切换到阅读视图。</p>','<p>A local Markdown editor for Windows.</p><p>Click text to edit it. Press Ctrl + / to view the source or Ctrl + Shift + V to switch to reading mode.</p>'),
     [['licenses',tr('第三方许可','Third-party licenses')],['guide',tr('打开示例笔记','Open examples')],['cancel',tr('关闭','Close'),true]])
   if(choice?.action==='licenses') await modal(tr('第三方许可','Third-party licenses'),'<pre>'+escape(await call('licenses'))+'</pre>',[['cancel',tr('关闭','Close'),true]])
@@ -749,7 +752,8 @@ function handleKeys(e){
   if(e.isComposing || e.altKey || !current || document.querySelector('dialog[open]') || e.target.closest?.('#image-path-editor')) return
   const key=e.key.toLowerCase()
   if(key==='escape'){
-    if(!$('menu').hidden){e.preventDefault();hideMenu();return}
+    if(!$('menu').hidden){e.preventDefault();e.stopPropagation();hideMenu();return}
+    if(!$('grid-actions').hidden){e.preventDefault();e.stopPropagation();endTable(true);return}
     if(current.view.dom.querySelector('.cm-search')) {closeSearchPanel(current.view);current.view.focus();return}
     if(e.target.closest('.cm-content') && current.view.dom.querySelector('.md-diagram-editing')) {
       current.view.contentDOM.blur()
@@ -778,20 +782,28 @@ function handleKeys(e){
     const shortcut=key==='，' || e.code==='Comma'?',':key
     id=(e.shiftKey?shifted:normal)[shortcut]
     if(!e.shiftKey && /^[0-6]$/.test(key)) id='h'+key
-    if(e.target.matches('input,select,textarea') && !['save','search','replace','open','settings'].includes(id)) return
+    if(e.target.id==='grid-input'){
+      if(['inline','bold','italic','link'].includes(id) || /^h\d$/.test(id)) return
+    } else if(e.target.matches('input,select,textarea') && !['save','search','replace','open','settings'].includes(id)) return
   }
   if(id){ e.preventDefault();e.stopPropagation(); hideMenu();run(id) }
 }
 async function newTable(t,rows,cols){
-  const result=await gridDialog(startGrid(rows,cols))
-  if(!result || !tabs.includes(t)) return
-  insertBlock(t.view,result.text+'\n\n')
+  const body=serializeGrid(startGrid(rows,cols))
+  insertBlock(t.view,body,body.length+1)
+  const from=t.view.state.selection.main.head-body.length-1
+  // The inserted block may be outside the old CodeMirror viewport.
+  for(let i=0;i<3 && current===t && t.mode==='edit';i++){
+    if(focusTable(t,from)) break
+    await new Promise(requestAnimationFrame)
+  }
 }
 function contextMenu(e) {
   const t=current
   if(!t || !e.target.closest('.cm-content,.reader')) return
   e.preventDefault()
   const view=t.view, reader=t.mode==='read'
+  if(!reader && tableContext(t,e)) return
   const text=reader?window.getSelection().toString():selected(view)
   const sel=view.state.selection.main
   const copy=['copy',tr('复制','Copy'),'ClipboardCopy','Ctrl+C',!text]
@@ -823,18 +835,12 @@ function events(){
   $('stage').addEventListener('edit-image-path',e=>editImagePath(current,e.detail,cleanUrl,run))
   $('stage').addEventListener('edit-code-language',e=>codeLanguage(e.detail).catch(fail))
   $('stage').addEventListener('edit-table',e=>{
-    const t=current, {view,from,to,r,c}=e.detail
-    if(!t || t.view!==view) return
-    const original=view.state.doc.sliceString(from,to)
-    const grid=parseGrid(original)
-    if(!grid) return
-    e.preventDefault()
-    gridDialog(grid,r,c).then(result=>{
-      if(!result?.changed || !tabs.includes(t)) return
-      if(view.state.doc.sliceString(from,to)!==original) return say(tr('表格已变化，请重新编辑。','The table has changed. Open it again to edit.'),true)
-      view.dispatch({changes:{from,to,insert:result.text},userEvent:'input.table'})
-    }).catch(fail)
+    const {view,cell}=e.detail
+    if(current?.view===view && beginTable(current,cell)) e.preventDefault()
   })
+  document.addEventListener('pointerdown',e=>{
+    if(!e.target.closest('.md-table,#grid-actions,#menu')) endTable()
+  },true)
   $('tabs').onwheel=e=>{if(!e.ctrlKey){$('tabs').scrollLeft+=e.deltaY;e.preventDefault()}}
   document.addEventListener('mousedown',e=>{
     if(e.target.closest('#toolbar button,#menu button')) e.preventDefault()
