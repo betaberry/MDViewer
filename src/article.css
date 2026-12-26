@@ -1,18 +1,18 @@
 /* Shared by the reader, exported self-contained pages, and print. */
-:root {
-  --ink:#293336; --title:#1b272b; --muted:#697579; --faint:#929b9e;
-  --accent:#147d67; --link:#117764; --paper:#fff; --line:#e6eae9;
-  --code:#a94754; --chip:#f2f5f5; --rule:#c9d7d3; --quote:#f3f8f6; --bar:#5eab97;
+:root,.theme-sample[data-theme=light] {
+  --ink:#24292f; --title:#171a20; --muted:#616975; --faint:#7c8591;
+  --accent:#006aba; --link:#006abe; --paper:#fff; --line:#e5e7eb;
+  --code:#a31515; --chip:#f3f4f6; --rule:#ccd2da; --quote:#f3f6fa; --bar:#3794ff;
   --mono:"Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace;
   --writing:"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
   --pad:clamp(32px,7vw,112px); --width:810px; --size:16px; --rhythm:1.85;
-  --kw:#8d4e9a; --str:#19765c; --num:#b45939; --fn:#2868a7; --attr:#83601d;
+  --kw:#0000bc; --str:#a31515; --num:#135c8a; --fn:#795e26; --attr:#0451a5;
 }
-:root[data-theme=dark] {
-  --ink:#d4dcd9; --title:#f3f5f4; --muted:#a0aeaa; --faint:#89918f;
-  --accent:#6dccb2; --link:#79d5be; --paper:#202625; --line:#343e3b;
-  --code:#ed9ba3; --chip:#2c3534; --rule:#425c55; --quote:#273731; --bar:#4c9784;
-  --kw:#dba1eb; --str:#96cba1; --num:#f1b68c; --fn:#85bcec; --attr:#edd391;
+:is(:root,.theme-sample)[data-theme=dark] {
+  --ink:#d7dae0; --title:#f1f3f7; --muted:#abb4c2; --faint:#8992a4;
+  --accent:#83bafa; --link:#8cc4ff; --paper:#22262e; --line:#383f4a;
+  --code:#ffab91; --chip:#191d23; --rule:#424957; --quote:#2c323c; --bar:#649de2;
+  --kw:#cba4f3; --str:#e6b991; --num:#f1b68c; --fn:#85bcec; --attr:#edd391;
 }
 body.export {margin:auto; color:var(--ink); background:var(--paper); padding:40px var(--pad) 90px}
 .article {max-width:var(--width); margin:0 auto; color:var(--ink); font:400 var(--size)/var(--rhythm) var(--writing); text-rendering:optimizeLegibility; overflow-wrap:anywhere}
@@ -60,7 +60,7 @@ body.export {margin:auto; color:var(--ink); background:var(--paper); padding:40p
 .hljs-string,.hljs-regexp,.hljs-addition,.tok-string {color:var(--str)}
 .hljs-number,.hljs-literal,.hljs-symbol,.hljs-deletion,.tok-number {color:var(--num)}
 .hljs-title,.hljs-type,.hljs-name,.hljs-selector-tag,.tok-function {color:var(--fn)}
-.hljs-comment,.hljs-quote,.tok-comment {color:var(--muted);font-style:italic}
+.hljs-comment,.hljs-quote,.tok-comment {color:var(--comment,var(--muted));font-style:italic}
 .hljs-attr,.hljs-attribute,.hljs-variable,.tok-attr {color:var(--attr)}
 .katex-block,.katex-display,.md-equation {overflow-x:auto;overflow-y:hidden}
 .article .footnotes {font-size:.89em;color:var(--muted)}

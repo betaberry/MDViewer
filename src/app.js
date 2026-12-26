@@ -2,6 +2,7 @@ import {EditorView} from '@codemirror/view'
 import {call, send, get, put} from './bridge.js'
 import {recover, snapshot, clearDraft} from './recovery.js'
 import {icon, hydrate} from './icons.js'
+import {themePicker,darkTheme,resolvedTheme,watchSystemTheme} from './themes.js'
 import {drawAll,refreshDiagrams} from './diagrams.js'
 import {render, outline, escape, countWords, leaf, key, fileId, exportPage} from './markdown.js'
 import {parseGrid,startGrid} from './table.js'
@@ -12,27 +13,43 @@ import {createEditor, format, undoDepth, redoDepth, searchFor, closeSearchPanel,
 import {$, say, fail, hideMenu, popup, modal, languageDialog, tablePicker, ask, formats, buildTools, Sidebar} from './ui.js'
 
 const tabs=[]
-const prefs={side:true,sideWidth:246,theme:'light',zoom:100,width:810,font:'sans',line:1.85,...get('settings',{})}
-const match=matchMedia('(prefers-color-scheme: dark)')
+const prefs={side:true,sideWidth:246,theme:'vscode',zoom:100,width:810,font:'sans',line:1.85,...get('settings',{})}
+// Switch legacy green palettes to the new default once, retaining other preferences.
+if(!prefs.appearanceVersion){
+  if(prefs.theme!=='system') prefs.theme='vscode'
+  prefs.appearanceVersion=1
+}
+if(!darkTheme(prefs.preferredDark)) prefs.preferredDark='vscode'
 const narrow=matchMedia('(max-width: 840px)')
 const style=document.documentElement.style
 const run=id=>perform(id).catch(fail)
 let current, examples, sidebar, blank=0, quitting=false, booting=true, pendingOpen=new Map(), lastTitle=''
 const doButton=id=>document.querySelector('[data-do="'+id+'"]')
-const selectedTheme=()=>prefs.theme==='system'?(match.matches?'dark':'light'):prefs.theme
 const fonts={
   sans:'"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif',
   serif:'Georgia,"SimSun","Songti SC",serif',
   mono:'var(--mono)'
 }
+function showTheme(){
+  const preview=document.querySelector('#dialog[open] #themes input:checked')
+  const theme=resolvedTheme(preview?.value || prefs.theme)
+  const dark=darkTheme(theme),root=document.documentElement
+  const changed=root.dataset.scheme!==(dark?'dark':'light')
+  root.dataset.theme=theme
+  root.dataset.scheme=dark?'dark':'light'
+  if(changed){
+    send('appearance',{dark})
+    refreshDiagrams($('stage'))
+  }
+  const toggle=doButton('theme')
+  toggle.innerHTML=icon(dark?'Sun':'Moon')
+  toggle.title=dark?'切换浅色模式':'切换深色模式'
+  toggle.setAttribute('aria-label',toggle.title)
+}
 function applyPrefs(){
+  if(darkTheme(prefs.theme)) prefs.preferredDark=prefs.theme
   put('settings',prefs)
-  const theme=selectedTheme()
-  const changedTheme=document.documentElement.dataset.theme!==theme
-  document.documentElement.dataset.theme=theme
-  if(changedTheme) refreshDiagrams($('stage'))
-  doButton('theme').innerHTML=icon(theme==='dark'?'Sun':'Moon')
-  doButton('theme').title=theme==='dark'?'切换浅色模式':'切换深色模式'
+  showTheme()
   style.setProperty('--size',16*prefs.zoom/100+'px')
   style.setProperty('--side-width',prefs.sideWidth+'px')
   style.setProperty('--width',prefs.width+'px')
@@ -502,19 +519,21 @@ async function printOrExport(t,print){
 }
 async function settings(){
   const option=(key,label,options)=>'<label>'+label+'<select name="'+key+'">'+options.map(([id,title])=>'<option value="'+id+'"'+(prefs[key]===id?' selected':'')+'>'+title+'</option>').join('')+'</select></label>'
-  const result=await modal('偏好设置',
-    option('theme','外观',[['light','浅色'],['dark','深色'],['system','跟随系统']])+
+  const choice=modal('偏好设置',
+    themePicker(prefs.theme)+
     option('font','正文字体',[['sans','无衬线 · 微软雅黑'],['serif','衬线 · 宋体'],['mono','等宽 · Consolas']])+
     option('width','正文宽度',[[680,'紧凑'],[810,'标准'],[990,'宽松'],[5000,'适应窗口']])+
     option('line','行距',[[1.6,'紧凑'],[1.85,'标准'],[2.1,'宽松']])+
     '<p class="setting-info">文件与恢复草稿均保留在本机。网络图片默认不加载。</p>',
     [['cancel','取消'],['apply','应用',true]])
-  if(!result) return
+  $('themes').onchange=showTheme
+  const result=await choice
+  if(!result) return showTheme()
   Object.assign(prefs,{theme:result.theme,font:result.font,width:+result.width,line:+result.line})
   applyPrefs()
 }
 async function about(){
-  const choice=await modal('MDViewer 1.1.4',
+  const choice=await modal('MDViewer 1.2.0',
     '<p>适用于 Windows 的本地 Markdown 编辑器。</p><p>点击文字即可编辑。按 Ctrl + / 查看源码，按 Ctrl + Shift + V 切换到阅读视图。</p>',
     [['licenses','第三方许可'],['guide','打开示例笔记'],['cancel','关闭',true]])
   if(choice?.action==='licenses') await modal('第三方许可','<pre>'+escape(await call('licenses'))+'</pre>',[['cancel','关闭',true]])
@@ -574,7 +593,7 @@ async function perform(id,anchor=doButton(id)){
     case 'tree': sidebar.toggle();break
     case 'reload-tree': await sidebar.load(sidebar.root);break
     case 'focus': document.body.classList.toggle('focus');v.requestMeasure();break
-    case 'theme': prefs.theme=selectedTheme()==='dark'?'light':'dark';applyPrefs();break
+    case 'theme': prefs.theme=darkTheme(resolvedTheme(prefs.theme))?'light':prefs.preferredDark;applyPrefs();break
     case 'settings': await settings();break
     case 'about': await about();break
     case 'help': await openPath(fileId(examples,'快捷键.md'));break
@@ -743,7 +762,7 @@ function events(){
     if(e.detail==='requestClose') quit().catch(fail)
     if(e.detail==='activate') inspect().catch(fail)
   })
-  match.addEventListener('change',applyPrefs)
+  watchSystemTheme(showTheme)
   narrow.addEventListener('change',applyPrefs)
 }
 async function start(){

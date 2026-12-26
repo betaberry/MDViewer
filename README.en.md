@@ -40,6 +40,8 @@ The interface is in Simplified Chinese. The following labels match the controls 
 | **大纲** · Outline | Lists document headings. Click a heading to jump to it. |
 | **设置** · Settings | Changes the theme, typeface, text width, and line spacing. The status bar controls zoom, encoding, and line endings. |
 
+MDViewer starts with a **VS Code**–inspired dark gray workspace and blue status bar. Open **设置** → **外观主题** to preview **Sublime** (Monokai), Light, Dark, or System. Click **应用** to save or press Esc to cancel. The sun and moon button in the sidebar switches between Light and the last dark theme you selected.
+
 On first launch, MDViewer puts editable [sample notes](examples) in `%LOCALAPPDATA%\MDViewer\示例笔记`. To return to them, open the **…** menu and select **关于 MDViewer** → **打开示例笔记**.
 
 ## Code blocks

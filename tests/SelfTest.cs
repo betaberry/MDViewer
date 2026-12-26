@@ -58,9 +58,14 @@ namespace MDViewer {
       await core.ExecuteScriptAsync("window.addEventListener('error', e=>{window.testError=String(e.message)});window.addEventListener('unhandledrejection', e=>{window.testError=String(e.reason)})");
       await WaitFor("testApp.tab.name==='开始使用.md' && document.querySelectorAll('.md-check').length===3","Embedded guide with tasks");
       await WaitFor("document.querySelector('.md-picture img')?.naturalWidth>1000","Embedded guide image read from disk");
+      await WaitFor("document.documentElement.dataset.theme==='vscode' && getComputedStyle(document.body).backgroundColor==='rgb(30, 30, 30)' && getComputedStyle(document.getElementById('status')).backgroundColor==='rgb(0, 122, 204)'","VS Code palette is active on first launch");
       await Task.Delay(300);
       using(var file=File.Create(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"desktop.png")))
          await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,file);
+      await core.ExecuteScriptAsync("testApp.run('settings');document.querySelector('#themes input[value=sublime]').click()");
+      await WaitFor("document.documentElement.dataset.theme==='sublime' && document.documentElement.dataset.scheme==='dark'","Sublime preview in WebView2");
+      await core.ExecuteScriptAsync("document.querySelector('#dialog [value=cancel]').click()");
+      await WaitFor("document.documentElement.dataset.theme==='vscode' && !testApp.tab.dirty","Cancel restores the original theme and document");
       await core.ExecuteScriptAsync("window.guideImage=document.querySelector('.md-picture img');guideImage.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0,cancelable:true}))");
       await WaitFor("guideImage===document.querySelector('.md-picture.is-selected img') && guideImage.naturalWidth>1000 && !testApp.tab.dirty && testApp.tab.view.state.sliceDoc(testApp.tab.view.state.selection.main.from,testApp.tab.view.state.selection.main.to)==='![山岚](山岚.png)'","Clicking selects the image reference without reloading it or editing the note");
       await WaitFor("document.getElementById('image-path')?.value==='山岚.png' && guideImage.isConnected","Image preview and current path are visible together");

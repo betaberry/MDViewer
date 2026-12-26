@@ -1,18 +1,40 @@
 * {box-sizing:border-box}
-:root {
+:root,.theme-sample[data-theme=light] {
   --ui:"Segoe UI Variable","Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
-  --side:#f6f8f8; --bar-bg:#f8f9f9; --surface:#fff; --soft:#eef1f1; --hover:#e9eeed;
-  --chosen:#deefe9; --chosen-ink:#0e735f; --btn:#157f69; --border:#dce3e2;
-  --uink:#404b4f; --ghost:#818c8e; --shadow:0 6px 30px #14282418,0 1px 3px #15252408;
-  --side-width:246px; --scroll:#c6d0ce; --warning:#a35e23;--warn-bg:#fff6e2;
-  --page-top:38px;--pad:clamp(34px,6.3vw,105px)
+  --side:#f3f3f3;--bar-bg:#ececec;--surface:#fff;--soft:#ebedf0;--hover:#e4e7eb;
+  --chosen:#d5e9ff;--chosen-ink:#074d8f;--btn:#0069b7;--btn-ink:white;--border:#d1d5da;
+  --uink:#3b414a;--ghost:#707782;--shadow:0 6px 30px #121a281c,0 1px 3px #121a2812;
+  --side-width:246px;--scroll:#bec5cc;--warning:#a35e23;--warn-bg:#fff6e2;
+  --page-top:38px;--pad:clamp(34px,6.3vw,105px);--status-bg:var(--paper);
 }
-:root[data-theme=dark] {
+:root[data-scheme=dark] {
   color-scheme:dark;
-  --side:#191f1e;--bar-bg:#1b2221;--surface:#27302e;--soft:#303938;--hover:#333f3c;
-  --chosen:#24493f;--chosen-ink:#90dcc3;--btn:#14745f;--border:#3a4542;
-  --uink:#c6d0cc;--ghost:#99a8a4;--scroll:#43534e;--warning:#f2c695;--warn-bg:#382e22;
-  --shadow:0 12px 36px #0004
+  --warning:#ffc488;--warn-bg:#3e2e21;--shadow:0 12px 36px #0006,0 2px 7px #0003;
+}
+:is(:root,.theme-sample)[data-theme=dark] {
+  --side:#1c2026;--bar-bg:#1b1e24;--surface:#292e36;--soft:#303742;--hover:#383f4a;
+  --chosen:#2d445e;--chosen-ink:#b0d7ff;--btn:#2168ad;--border:#424a57;
+  --uink:#c6cdd7;--ghost:#99a4b6;--scroll:#495465;--status-bg:var(--paper);
+}
+:is(:root,.theme-sample)[data-theme=vscode] {
+  --side:#252526;--bar-bg:#2d2d2d;--surface:#252526;--soft:#303031;--hover:#37373d;
+  --chosen:#094771;--chosen-ink:#fff;--btn:#0e639c;--border:#454545;
+  --uink:#ccc;--ghost:#a0a0a0;--scroll:#555;--status-bg:#007acc;
+  --ink:#d4d4d4;--title:#f0f0f0;--muted:#aaa;--faint:#929292;
+  --accent:#55b6ff;--link:#4daafc;--paper:#1e1e1e;--line:#353535;
+  --code:#ce9178;--chip:#282828;--rule:#484848;--quote:#252526;--bar:#007acc;
+  --kw:#569cd6;--str:#ce9178;--num:#b5cea8;--fn:#dcdcaa;--attr:#9cdcfe;
+  --selection:#264f78;--comment:#80ae70;
+}
+:is(:root,.theme-sample)[data-theme=sublime] {
+  --side:#21211f;--bar-bg:#191a18;--surface:#31322d;--soft:#373832;--hover:#41423b;
+  --chosen:#49483e;--chosen-ink:#ffce85;--btn:#ffb454;--btn-ink:#24241e;--border:#4c4d44;
+  --uink:#e0e0d7;--ghost:#a2a296;--scroll:#57584f;--status-bg:#373832;
+  --ink:#f8f8f2;--title:#fffef2;--muted:#b8b8a9;--faint:#a3a394;
+  --accent:#ffb454;--link:#66d9ef;--paper:#272822;--line:#3d3e37;
+  --code:#e6db74;--chip:#1f201c;--rule:#515248;--quote:#31322c;--bar:#f7a734;
+  --kw:#ff478a;--str:#e6db74;--num:#ba91ff;--fn:#a6e22e;--attr:#66d9ef;
+  --selection:#514f44;--comment:#a5a38a;
 }
 html,body {width:100%;height:100%;margin:0;overflow:hidden;background:var(--paper);color:var(--uink)}
 body {font:14px/1.5 var(--ui);user-select:none;-webkit-font-smoothing:antialiased}
@@ -22,8 +44,8 @@ button:hover:not(:disabled) {background:var(--hover);color:var(--title)}
 button:active:not(:disabled) {background:var(--border)}
 button:disabled {opacity:.38;cursor:default}
 button:focus-visible,input:focus-visible,select:focus-visible {outline:2px solid var(--accent);outline-offset:-1px}
-button.primary {background:var(--btn);color:white;border-color:var(--btn);font-weight:550}
-button.primary:hover:not(:disabled) {background:#0c705d;color:white}
+button.primary {background:var(--btn);color:var(--btn-ink);border-color:var(--btn);font-weight:550}
+button.primary:hover:not(:disabled) {background:color-mix(in srgb,var(--btn) 88%,white);color:var(--btn-ink)}
 button svg {flex-shrink:0;display:block}
 button.ico {height:30px;width:30px;padding:0;flex-shrink:0}
 button.slim {width:24px;height:24px}
@@ -144,7 +166,7 @@ body.focus {--page-top:58px}
 #stage .cm-line {padding:0;overflow-wrap:anywhere;cursor:text}
 #stage .cm-placeholder {color:var(--ghost)}
 #stage .cm-selectionBackground {background:color-mix(in srgb,var(--accent) 15%,var(--paper))}
-#stage .cm-focused .cm-selectionBackground {background:color-mix(in srgb,var(--accent) 23%,var(--paper))}
+#stage .cm-focused .cm-selectionBackground {background:var(--selection,color-mix(in srgb,var(--accent) 23%,var(--paper)))}
 #stage .cm-cursor,#stage .cm-dropCursor {border-left:1.7px solid var(--accent)}
 #stage .cm-line.md-heading {font-weight:680;line-height:1.46;letter-spacing:-.02em;color:var(--title);padding:.16em 0 .07em}
 #stage .cm-line.md-heading:first-child {padding-top:0}
@@ -219,8 +241,8 @@ span.md-picture img {max-width:min(45%,320px);vertical-align:middle}
 .grid {display:grid;gap:3px;grid-template-columns:repeat(8,21px);padding:3px}
 #menu .grid button {width:21px;height:21px;padding:0;border:1px solid var(--border);border-radius:3px}
 #menu .grid button.fill {background:var(--chosen);border-color:var(--bar)}
-#dialog {background:var(--surface);color:var(--ink);border-radius:14px;padding:23px 25px;border:1px solid var(--border);box-shadow:0 28px 120px #061f1b33;min-width:min(412px,94vw);max-width:min(540px,94vw)}
-#dialog::backdrop {background:#11262336}
+#dialog {background:var(--surface);color:var(--ink);border-radius:14px;padding:23px 25px;border:1px solid var(--border);box-shadow:0 28px 120px #080b154d;min-width:min(412px,94vw);max-width:min(540px,94vw)}
+#dialog::backdrop {background:#090e193d}
 #dialog h2 {font-size:17px;letter-spacing:.01em;margin:0 0 13px;color:var(--title)}
 #dialog p {line-height:1.75;font-size:14px;color:var(--muted);overflow-wrap:anywhere}
 #dialog .buttons {display:flex;justify-content:flex-end;gap:10px;padding-top:16px}
@@ -248,14 +270,14 @@ span.md-picture img {max-width:min(45%,320px);vertical-align:middle}
 #dialog .setting-info button {color:var(--link);height:22px}
 input {accent-color:var(--accent)}
 #dialog pre {white-space:pre-wrap;font:13px/1.6 var(--mono);height:52vh;overflow-y:auto;user-select:text}
-#toast {position:fixed;z-index:80;bottom:52px;left:50%;transform:translateX(-50%);padding:10px 19px;font-size:13px;line-height:1.6;max-width:min(75vw,700px);overflow-wrap:anywhere;color:white;background:#253933f5;border-radius:9px;box-shadow:var(--shadow);user-select:text}
+#toast {position:fixed;z-index:80;bottom:52px;left:50%;transform:translateX(-50%);padding:10px 19px;font-size:13px;line-height:1.6;max-width:min(75vw,700px);overflow-wrap:anywhere;color:white;background:#272e39f5;border-radius:9px;box-shadow:var(--shadow);user-select:text}
 #toast.problem {background:#83412d}
 #drop {position:fixed;inset:8px;pointer-events:none;display:grid;place-items:center;font-size:20px;font-weight:600;border:2px dashed var(--accent);border-radius:12px;background:color-mix(in srgb,var(--paper) 92%, transparent);color:var(--accent);z-index:95}
 #printing {display:none}
 @media print {
   html,body {background:white!important;overflow:visible!important;height:auto!important;width:auto!important}
   body > :not(#printing) {display:none!important}
-  #printing {display:block!important;color:#222;--title:#111;--ink:#222;--muted:#555;--chip:#f4f5f5;--quote:#f5f6f6;--rule:#cdd2d0;--line:#ddd;--accent:#177863;--paper:#fff;--code:#8d3b54;--kw:#8d4e9a;--str:#19765c;--num:#b45939;--fn:#2868a7;--attr:#83601d}
+  #printing {display:block!important;color:#222;--title:#111;--ink:#222;--muted:#555;--chip:#f4f5f5;--quote:#f5f6f6;--rule:#cdd2d0;--line:#ddd;--accent:#006aba;--comment:#616975;--link:#006aba;--paper:#fff;--code:#8d3b54;--kw:#8d4e9a;--str:#a31515;--num:#b45939;--fn:#2868a7;--attr:#83601d}
 }
 
 #dialog:has(#cell-editor) {width:min(840px,92vw);max-width:92vw}
@@ -280,8 +302,72 @@ input {accent-color:var(--accent)}
 .diagram-zoom {position:absolute;right:6px;top:6px;width:28px;height:28px;padding:0;background:var(--surface);color:var(--muted);border:1px solid var(--border);opacity:0;transition:opacity .16s}
 .diagram:hover .diagram-zoom,.diagram-zoom:focus-visible {opacity:1}
 .diagram-viewer {width:min(94vw,1480px);height:88vh;max-height:94vh;background:var(--paper);border:1px solid var(--border);padding:0;border-radius:12px;box-shadow:var(--shadow);color:var(--ink)}
-.diagram-viewer::backdrop {background:#101a1bc0}
+.diagram-viewer::backdrop {background:#0e1016c0}
 .diagram-viewer section {height:50px;border-bottom:1px solid var(--line);font-weight:600;display:flex;align-items:center;gap:4px;padding:0 11px 0 20px}
 .diagram-viewer button {font-size:13px;font-weight:400}
 .diagram-viewer>div {display:flex;height:calc(100% - 50px);padding:20px;overflow:auto}
 .diagram-viewer img {flex:none;margin:auto;display:block;height:auto}
+
+/* Editor chrome and native-feeling tabs. */
+:root[data-theme=vscode] :is(button,.file-actions button,#modes,#modes button,.cm-line.md-pre,.article pre,.article blockquote,#dialog select,#dialog input[type=text]) {border-radius:2px}
+:root[data-theme=vscode] #side {border-color:#181818}
+:root[data-theme=vscode] #side .brand {height:56px;padding-left:16px}
+:root[data-theme=vscode] .brand strong {font-size:18px;letter-spacing:-.2px;font-weight:600}
+:root[data-theme=vscode] .brand img {width:25px;height:25px}
+:root[data-theme=vscode] .file-actions {padding-bottom:12px}
+:root[data-theme=vscode] .file-actions button {height:30px}
+:root[data-theme=vscode] .scope {padding:10px 0}
+:root[data-theme=vscode] .tree-head {padding-left:7px;padding-right:10px}
+:root[data-theme=vscode] .history-label {padding-left:18px;padding-right:12px}
+:root[data-theme=vscode] :is(.tree-item,.outline-item) {border-radius:0;height:29px;margin:0;font-size:13px}
+:root[data-theme=vscode] #sections button {height:35px}
+:root[data-theme=vscode] #sections button.active {color:var(--title)}
+:root[data-theme=vscode] #sections button.active::after {width:100%;background:var(--bar)}
+:root[data-theme=vscode] #tabbar {height:38px;padding-left:0;border-color:#191919}
+:root[data-theme=vscode] #tabs {margin-top:0}
+:root[data-theme=vscode] .tab {border:0;border-right:1px solid #1e1e1e;background:#2d2d2d;border-radius:0;margin:0;color:#aaa}
+:root[data-theme=vscode] .tab:hover {background:#353535;color:#eee}
+:root[data-theme=vscode] .tab.active {box-shadow:inset 0 2px #007acc;background:var(--paper);color:white;font-weight:400}
+:root[data-theme=vscode] .tab>svg {color:#58acfa}
+:root[data-theme=vscode] #toolbar {height:44px;border-bottom-color:#303030}
+:root[data-theme=vscode] #modes {padding:0;gap:0;background:transparent}
+:root[data-theme=vscode] #modes button.active {background:#094771;box-shadow:none}
+:root[data-theme=vscode] #status {background:var(--status-bg);height:25px;border:none;color:#fff;padding-left:10px}
+:root[data-theme=vscode] #status :is(button,svg) {color:#fff}
+:root[data-theme=vscode] #status .sep {background:#ffffff4d;height:13px}
+:root[data-theme=vscode] #status button:hover {background:#ffffff25}
+:root[data-theme=vscode] #status button:focus-visible {outline-color:#fff}
+:root[data-theme=vscode] #status #saved.warn {font-weight:600}
+:root[data-theme=vscode] :is(#menu,#dialog,.diagram-viewer,#image-path-editor) {border-radius:5px}
+:root[data-theme=vscode] :is(#stage .cm-gutters,#stage .cm-editor) {background:var(--paper)}
+:root[data-theme=vscode] #stage .cm-activeLine {background:transparent;box-shadow:inset 0 0 0 1px #37373d}
+:root[data-theme=vscode] #stage .cm-line.md-pre.first {border-top-left-radius:3px;border-top-right-radius:3px}
+:root[data-theme=vscode] #stage .cm-line.md-pre.last {border-bottom-left-radius:3px;border-bottom-right-radius:3px}
+:root[data-theme=vscode] #stage .cm-line.md-pre.first.last {border-radius:3px}
+:root[data-theme=sublime] .brand img {filter:hue-rotate(185deg) saturate(1.4) brightness(1.4)}
+:root[data-theme=sublime] .tab.active {box-shadow:inset 0 2px var(--accent)}
+:root[data-theme=sublime] .tab.active>svg {color:var(--accent)}
+:root[data-theme=sublime] #status {background:var(--status-bg)}
+:root[data-theme=sublime] .source-heading {color:var(--attr)}
+:root[data-theme=sublime] #stage .cm-activeLine {background:#373831}
+:root[data-theme=sublime] :is(.tok-function,.hljs-title) {font-style:italic}
+
+/* Theme previews stay in the dialog; only Apply persists the selection. */
+#dialog:has(#themes) {width:min(532px,94vw)}
+#themes {margin:18px 0 20px;padding:0 0 17px;min-width:0;border:0;border-bottom:1px solid var(--line)}
+#themes legend {font-weight:550;margin-bottom:10px;padding:0}
+.theme-options {display:grid;gap:12px;grid-template-columns:repeat(5,minmax(0,1fr))}
+#dialog #themes label {position:relative;display:flex;flex-direction:column;gap:7px;align-items:stretch;justify-content:start;cursor:pointer;margin:0;min-width:0}
+#themes input {position:absolute;opacity:0;width:1px;height:1px}
+.theme-preview {display:block;position:relative;border-radius:5px;overflow:hidden;outline:1px solid var(--border)}
+.theme-sample {width:100%;height:auto;display:block}
+.theme-sample+.theme-sample {position:absolute;inset:0;clip-path:polygon(100% 0,100% 100%,0 100%)}
+.theme-name {display:flex;align-items:center;justify-content:center;gap:3px;color:var(--muted);font-size:12.5px;white-space:nowrap}
+.theme-name svg {display:none}
+#themes label:hover .theme-preview {outline-color:var(--accent)}
+#themes input:checked+.theme-preview {outline:2px solid var(--accent);outline-offset:2px}
+#themes input:checked~.theme-name {color:var(--accent);font-weight:600}
+#themes input:checked~.theme-name svg {display:block}
+#themes input:focus-visible~.theme-name {text-decoration:underline;text-underline-offset:3px}
+#dialog:has(#themes) select {width:54%}
+@media(max-width:490px){.theme-options {grid-template-columns:repeat(3,minmax(0,1fr))}}

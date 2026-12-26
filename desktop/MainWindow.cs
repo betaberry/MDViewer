@@ -25,6 +25,7 @@ namespace MDViewer {
         public string folder { get; set; }
         public string[] others { get; set; }
         public bool dirty { get; set; }
+        public bool dark { get; set; }
         public bool saveAs { get; set; }
     }
 
@@ -53,7 +54,7 @@ namespace MDViewer {
             using (var g = CreateGraphics()) scale = g.DpiX/96f;
             MinimumSize = new Size(Math.Min(area.Width,(int)(720*scale)),Math.Min(area.Height,(int)(490*scale)));
             Size = new Size(Math.Min((int)(area.Width*0.93),(int)(1340*scale)),Math.Min((int)(area.Height*0.94),(int)(920*scale)));
-            BackColor = Color.White;
+            SetAppearance(true);
             web.Dock = DockStyle.Fill;
             Controls.Add(web);
             Shown += async delegate { await Initialize(); };
@@ -65,6 +66,18 @@ namespace MDViewer {
             Location = new Point(-8000,-8000);
             Size = new Size(1366,910);
 #endif
+        }
+
+        [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+        static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
+        void SetAppearance(bool dark) {
+            BackColor = dark ? Color.FromArgb(30,30,30) : Color.White;
+            web.DefaultBackgroundColor = BackColor;
+            int enabled = dark ? 1 : 0;
+            // The system title bar remains unchanged on unsupported Windows versions.
+            const int ImmersiveDarkMode = 20;
+            DwmSetWindowAttribute(Handle,ImmersiveDarkMode,ref enabled,sizeof(int));
         }
 
         async Task Initialize() {
@@ -250,6 +263,7 @@ namespace MDViewer {
                     ready=true;
                     InstallExamples();
                     return Paths(startup);
+                case "appearance": SetAppearance(r.dark); return null;
                 case "state":
                     dirty=r.dirty; Text=(dirty?"●  ":"")+(r.name??"未命名.md")+"  —  MDViewer"; return null;
                 case "cancelClose": promptPending=false; return null;

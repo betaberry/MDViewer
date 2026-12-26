@@ -104,7 +104,7 @@ function errorBox(source,message) {
 
 export async function drawDiagram(box,raw,{view,output=false}={}) {
   const source=raw.replace(/\n$/,'')
-  const dark=!output && document.documentElement.dataset.theme==='dark'
+  const dark=!output && document.documentElement.dataset.scheme==='dark'
   const job={source,view,output,dark}
   attached.set(box,job)
   box.classList.add('diagram')
@@ -155,6 +155,6 @@ export function drawAll(root,output=false){
 export function refreshDiagrams(root){
   for(const box of root.querySelectorAll('.diagram')){
     const job=attached.get(box)
-    if(job && !job.output && job.dark!==(document.documentElement.dataset.theme==='dark')) drawDiagram(box,job.source,job)
+    if(job && !job.output && job.dark!==(document.documentElement.dataset.scheme==='dark')) drawDiagram(box,job.source,job)
   }
 }
