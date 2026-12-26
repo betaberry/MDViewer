@@ -1,6 +1,7 @@
 import {EditorView} from '@codemirror/view'
 import {call, send, get, put} from './bridge.js'
 import {recover, snapshot, clearDraft} from './recovery.js'
+import {autoSaveModes,createAutoSave,timed,validSeconds} from './autosave.js'
 import {icon, hydrate} from './icons.js'
 import {themePicker,darkTheme,resolvedTheme,watchSystemTheme} from './themes.js'
 import {drawAll,refreshDiagrams} from './diagrams.js'
@@ -14,6 +15,15 @@ import {$, say, fail, hideMenu, popup, modal, languageDialog, tablePicker, ask, 
 
 const tabs=[]
 const prefs={side:true,sideWidth:246,theme:'vscode',zoom:100,width:810,font:'sans',line:1.85,...get('settings',{})}
+// Keep file-write preferences separate from frequently updated window settings.
+function readAutoSave(){
+  const {autoSave,autoSaveSeconds}=get('autoSave',{})
+  return {
+    autoSave:autoSaveModes.some(([mode])=>mode===autoSave)?autoSave:'off',
+    autoSaveSeconds:validSeconds(autoSaveSeconds)?autoSaveSeconds:3
+  }
+}
+const savePrefs=readAutoSave()
 // Switch legacy green palettes to the new default once, retaining other preferences.
 if(!prefs.appearanceVersion){
   if(prefs.theme!=='system') prefs.theme='vscode'
@@ -69,9 +79,13 @@ function status(){
   $('words').textContent=(from!==to && !reader?'已选 '+(to-from)+' / ':'')+(t.words??0).toLocaleString('zh-CN')+' 字'
   $('encoding').textContent=t.encoding
   $('eol').textContent=t.eol
-  $('saved').innerHTML=icon(t.dirty?'FilePenLine':t.path?'CircleCheck':'FileText',14)+(t.saving?'正在保存…':t.dirty?'未保存':t.path?'已保存':'新文档')
+  const automatic=savePrefs.autoSave!=='off'
+  const paused=automatic && t.dirty && t.path && (!t.saved || t.autoError || t.changed || t.dismissed)
+  const label=t.saving?'正在保存…':paused?'自动保存暂停':t.dirty?'未保存':t.lastAutoSave?'已自动保存':t.path?'已保存':'新文档'
+  $('saved').innerHTML=icon(t.dirty?'FilePenLine':t.path?'CircleCheck':'FileText',14)+label
   $('saved').classList.toggle('warn',t.dirty)
-  $('saved').title=t.path||'保存文档  Ctrl+S'
+  $('saved').title=paused?(t.autoError || '请按 Ctrl+S 确认保存，之后恢复自动保存。'):
+    t.path || (automatic?'按 Ctrl+S 选择保存位置后启用自动保存。':'保存文档  Ctrl+S')
   const type=/^\s*(#{1,6})(?:\s|$)/.exec(line.text)
   $('type').textContent=type?'标题 '+type[1].length:'正文'
   doButton('undo').disabled=undoDepth(view.state)===0
@@ -136,6 +150,7 @@ function modified(t) {
   const was=t.dirty
   t.dirty=!t.saved || !doc.eq(t.saved) || t.eol!==t.baseEol || t.encoding!==t.baseEncoding
   scheduleDraft(t)
+  t.autoSave.edited()
   if (was!==t.dirty) refreshTabs()
   if(current===t) status()
 }
@@ -145,7 +160,12 @@ function updated(t,update){
     modified(t)
     clearTimeout(t.infoTimer)
     t.infoTimer=setTimeout(()=>info(t),220)
-  } else if(current===t && update.selectionSet) status()
+  } else if(current===t && update.selectionSet) {
+    // Ordinary typing advances the caret in the document change above.
+    if(update.startState.selection.main.head!==update.state.selection.main.head && !t.view.compositionStarted)
+      t.autoSave.trigger('cursor')
+    status()
+  }
 }
 function highlightScroll(t) {
   if(t!==current || t.scrollFrame || sidebar.section!=='outline') return
@@ -255,6 +275,7 @@ function setMode(t,mode){
   }
 }
 function switchTo(t,focus=false){
+  if(current && current!==t && !quitting && !booting) current.autoSave.trigger('switch')
   if(current) current.container.hidden=true
   current=t
   t.container.hidden=false
@@ -266,6 +287,7 @@ function switchTo(t,focus=false){
   if(t.mode==='read') highlightScroll(t)
 }
 function discard(t) {
+  t.autoSave.cancel()
   clearTimeout(t.infoTimer)
   clearTimeout(t.draftTimer)
   clearDraft(t.id).catch(fail)
@@ -302,6 +324,8 @@ function addTab(data={},recovered=false,replace=null){
   })
   t.initial=null
   t.saved=recovered?null:t.view.state.doc
+  t.autoSave=createAutoSave(t,savePrefs,()=>$('dialog').open || quitting || booting,
+    ()=>save(t,false,true).catch(fail))
   reader.addEventListener('scroll',()=>highlightScroll(t),{passive:true})
   tabs.splice(idx,0,t)
   info(t)
@@ -338,21 +362,27 @@ async function reload(t){
   const next=addTab(data,false,t)
   if(mode!=='edit') setMode(next,mode)
 }
-async function save(t,saveAs=false){
-  if(t.saving){
+async function save(t,saveAs=false,automatic=false){
+  while(t.saving){
     const ok=await t.saving
     if(!tabs.includes(t)) return false
     if(!t.dirty && !saveAs) return ok
   }
   if(!t.dirty && t.path && !saveAs && !t.changed){ say('文档已保存');return true }
+  // Leave the pending timer in place if a Save As dialog is cancelled.
   const operation=async()=>{
     const snapshot=t.view.state.doc
-    const r={path:t.path,name:t.name,text:snapshot.toString(),encoding:t.encoding,eol:t.eol,stamp:t.stamp,saveAs,
+    const r={path:t.path,name:t.name,text:snapshot.toString(),encoding:t.encoding,eol:t.eol,stamp:t.stamp,saveAs,automatic,
       others:tabs.filter(x=>x!==t && x.path).map(x=>x.path),folder:sidebar.root===examples?'':sidebar.root}
     while(true) {
       const result=await call('save',r)
       if(!result) return false
       if(result.status==='conflict'){
+        if(!r.saveAs) t.changed=result.stamp
+        if(automatic){
+          if(t!==current) say('「'+t.name+'」有外部更改，已暂停自动保存。',true)
+          return false
+        }
         const choice=await ask('磁盘上的文件已变化',result.stamp==='missing'?'原文件已被移动或删除。要按原路径重新创建，还是另存一份？':'其他程序修改了「'+t.name+'」。另存为可以保留两个版本。',
           [['cancel','取消'],['overwrite',result.stamp==='missing'?'重新创建':'覆盖原文件'],['copy','另存为',true]])
         if(!choice) return false
@@ -369,9 +399,11 @@ async function save(t,saveAs=false){
       t.baseEol=r.eol
       t.changed=''
       t.dismissed=''
+      t.autoError=''
+      t.lastAutoSave=automatic
       modified(t)
       if(!t.dirty) await clearDraft(t.id).catch(fail)
-      sidebar.remember(t.path)
+      if(!automatic) sidebar.remember(t.path)
       if(renamed){
         refreshLive(t.view)
         if(t.mode==='read') fillReader(t)
@@ -382,7 +414,12 @@ async function save(t,saveAs=false){
     }
   }
   try {
-    t.saving=operation()
+    t.saving=operation().catch(error=>{
+      if(!automatic) throw error
+      t.autoError=error.message || '写入失败'
+      say('「'+t.name+'」自动保存暂停。'+t.autoError+' 请按 Ctrl+S 重试。',true)
+      return false
+    })
     status()
     return await t.saving
   } finally {t.saving=null;status()}
@@ -410,7 +447,10 @@ async function quit(){
   let exit=false
   try{
     for(const t of [...tabs]) if(!await permitClose(t)) return
-    for(const t of tabs) clearTimeout(t.draftTimer)
+    for(const t of tabs){
+      t.autoSave.cancel()
+      clearTimeout(t.draftTimer)
+    }
     await Promise.all(tabs.map(t=>clearDraft(t.id))).catch(fail)
     exit=true
     send('close')
@@ -421,9 +461,13 @@ async function quit(){
 async function inspect(){
   const t=current
   if(!t?.path || t.saving || quitting || booting) return
-  const stamp=await call('stamp',{path:t.path})
-  if(!stamp || !tabs.includes(t) || t.saving) return
+  const {path,stamp:before}=t
+  const stamp=await call('stamp',{path})
+  if(!stamp || !tabs.includes(t) || t.saving || t.path!==path || t.stamp!==before) return
+  const paused=t.changed || t.dismissed
+  if(stamp===t.stamp) t.dismissed=''
   t.changed=stamp!==t.stamp && stamp!==t.dismissed?stamp:''
+  if(paused && !t.changed && !t.dismissed) t.autoSave.edited()
   if(current===t) status()
 }
 
@@ -517,23 +561,50 @@ async function printOrExport(t,print){
   node.replaceChildren()
   if(path) say('已导出 '+leaf(path)+(missing?'，有 '+missing+' 张本地图片无法读取。':''))
 }
+function updateAutoSave(next,applyPending){
+  Object.assign(savePrefs,next)
+  for(const t of tabs){
+    t.autoSave.cancel()
+    // Other windows adopt the setting on their next edit or navigation.
+    if(applyPending) t.autoSave.edited()
+  }
+  status()
+}
 async function settings(){
-  const option=(key,label,options)=>'<label>'+label+'<select name="'+key+'">'+options.map(([id,title])=>'<option value="'+id+'"'+(prefs[key]===id?' selected':'')+'>'+title+'</option>').join('')+'</select></label>'
+  const initial={...savePrefs}
+  const option=(key,label,options,selected=prefs[key])=>'<label>'+label+'<select name="'+key+'">'+options.map(([id,title])=>'<option value="'+id+'"'+(selected===id?' selected':'')+'>'+title+'</option>').join('')+'</select></label>'
   const choice=modal('偏好设置',
-    themePicker(prefs.theme)+
+    '<div class="preferences">'+themePicker(prefs.theme)+
     option('font','正文字体',[['sans','无衬线 · 微软雅黑'],['serif','衬线 · 宋体'],['mono','等宽 · Consolas']])+
     option('width','正文宽度',[[680,'紧凑'],[810,'标准'],[990,'宽松'],[5000,'适应窗口']])+
     option('line','行距',[[1.6,'紧凑'],[1.85,'标准'],[2.1,'宽松']])+
-    '<p class="setting-info">文件与恢复草稿均保留在本机。网络图片默认不加载。</p>',
+    '<section class="save-settings">'+option('autoSave','自动保存',autoSaveModes,initial.autoSave)+
+    '<label id="save-time"><span></span><span class="seconds"><input name="autoSaveSeconds" type="number" min="1" max="3600" step="1" required value="'+initial.autoSaveSeconds+'">秒</span></label>'+
+    '<p id="save-hint" aria-live="polite"></p></section></div>',
     [['cancel','取消'],['apply','应用',true]])
   $('themes').onchange=showTheme
+  const {autoSave,autoSaveSeconds}=$('dialog').querySelector('form').elements
+  function updateSaveOptions(){
+    const mode=autoSave.value
+    $('save-time').hidden=autoSaveSeconds.disabled=!timed(mode)
+    $('save-time').firstChild.textContent=mode==='delay'?'等待时间':'保存间隔'
+    $('save-hint').textContent=autoSaveModes.find(([id])=>id===mode)[2]+
+      (mode==='off'?'':' 新文档和恢复的草稿需先按 Ctrl+S 保存一次。')
+  }
+  autoSave.onchange=updateSaveOptions
+  updateSaveOptions()
   const result=await choice
   if(!result) return showTheme()
   Object.assign(prefs,{theme:result.theme,font:result.font,width:+result.width,line:+result.line})
   applyPrefs()
+  const seconds=validSeconds(+result.autoSaveSeconds)?+result.autoSaveSeconds:initial.autoSaveSeconds
+  if(result.autoSave!==initial.autoSave || seconds!==initial.autoSaveSeconds){
+    updateAutoSave({autoSave:result.autoSave,autoSaveSeconds:seconds},true)
+    put('autoSave',savePrefs)
+  }
 }
 async function about(){
-  const choice=await modal('MDViewer 1.2.1',
+  const choice=await modal('MDViewer 1.3.0',
     '<p>适用于 Windows 的本地 Markdown 编辑器。</p><p>点击文字即可编辑。按 Ctrl + / 查看源码，按 Ctrl + Shift + V 切换到阅读视图。</p>',
     [['licenses','第三方许可'],['guide','打开示例笔记'],['cancel','关闭',true]])
   if(choice?.action==='licenses') await modal('第三方许可','<pre>'+escape(await call('licenses'))+'</pre>',[['cancel','关闭',true]])
@@ -758,6 +829,12 @@ function events(){
       return openSet(data)
     }).catch(fail)
   },true)
+  window.addEventListener('storage',e=>{
+    if(e.key==='mdv.autoSave') updateAutoSave(readAutoSave(),false)
+  })
+  window.addEventListener('blur',()=>{
+    if(!booting && !quitting && !current?.saving && !$('dialog').open) current?.autoSave.trigger('switch')
+  })
   window.addEventListener('native',e=>{
     if(e.detail==='requestClose') quit().catch(fail)
     if(e.detail==='activate') inspect().catch(fail)

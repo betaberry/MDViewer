@@ -16,7 +16,7 @@ const files=new Map()
 for(const f of ['开始使用.md','Markdown 速查.md','快捷键.md']) files.set(sample+'\\'+f,readFileSync('examples/'+f,'utf8'))
 const stamp=text=>String(text?.length)+':'+text?.slice(-20)
 const requests=[]
-let exported='', printed=0
+let exported='', printed=0, cancelSaveAs=false
 await ctx.exposeBinding('nativeApi',async(s,req)=>{
   requests.push(req.method)
   switch(req.method) {
@@ -28,6 +28,7 @@ await ctx.exposeBinding('nativeApi',async(s,req)=>{
     }
     case 'list': return Array.from(files.keys(),path=>({path,name:basename(path),folder:false}))
     case 'save': {
+      if(req.saveAs && cancelSaveAs) return null
       const path=req.path || 'D:\\test\\新建.md'
       if(req.path && req.stamp!==stamp(files.get(path))) return {status:'conflict',stamp:stamp(files.get(path))}
       files.set(path,req.text)
@@ -510,6 +511,114 @@ try {
   await hit('source')
   assert.equal((await input.locator('.cm-line').allTextContents()).join('\n'),themeNote)
   console.log('Theme layout at 110% zoom, preview, cancel, quick toggle, persistence and source preservation passed.')
+
+  // Use a separate window so these settings never flush other tests' unsaved tabs.
+  const autoPath=sample+'\\自动保存.md'
+  files.set(autoPath,'原文')
+  const auto=await ctx.newPage()
+  auto.setDefaultTimeout(4000)
+  auto.on('pageerror',e=>errors.push(e.message))
+  await ready(auto)
+  const openPrefs=()=>auto.locator('[data-do=settings]').click()
+  const apply=()=>auto.locator('#dialog button[value=apply]').click()
+  const chooseSave=async value=>{
+    await openPrefs()
+    await mode.selectOption(value)
+  }
+  const mode=auto.locator('#dialog select[name=autoSave]')
+  const seconds=auto.locator('#dialog input[name=autoSaveSeconds]')
+  const editor=auto.locator('.doc:visible .cm-content:visible')
+  const clean=()=>auto.locator('#tabs .active:not(.dirty)').waitFor()
+  const append=async text=>{
+    await editor.press('Control+End')
+    await auto.keyboard.insertText(text)
+    await auto.locator('#tabs .active.dirty').waitFor()
+  }
+  await auto.locator('#tree .tree-item',{hasText:'自动保存.md'}).click()
+  await auto.locator('#tabs .active',{hasText:'自动保存.md'}).waitFor()
+  await openPrefs()
+  assert.equal(await mode.inputValue(),'off')
+  await mode.selectOption('delay')
+  await seconds.fill('1')
+  await auto.locator('#dialog button[value=cancel]').click()
+  await openPrefs()
+  assert.equal(await mode.inputValue(),'off')
+  await mode.selectOption('cursor')
+  await apply()
+  await append('甲')
+  await auto.waitForTimeout(300)
+  assert.equal(files.get(autoPath),'原文')
+  await editor.press('ArrowLeft')
+  await clean()
+  assert.equal(files.get(autoPath),'原文甲')
+
+  await chooseSave('delay')
+  await seconds.fill('0')
+  await apply()
+  assert.ok(await seconds.isVisible(),'The delay must be a positive whole number')
+  await seconds.fill('1')
+  await apply()
+  await ready(auto)
+  await openPrefs()
+  assert.equal(await mode.inputValue(),'delay')
+  assert.equal(await seconds.inputValue(),'1')
+  await apply()
+  await append('乙')
+  await auto.waitForTimeout(600)
+  await append('丙')
+  await auto.waitForTimeout(600)
+  assert.equal(files.get(autoPath),'原文甲','Each edit must restart the idle delay')
+  cancelSaveAs=true
+  const savesBeforeCancel=requests.filter(r=>r==='save').length
+  await auto.keyboard.press('Control+Shift+s')
+  await auto.waitForTimeout(100)
+  assert.equal(requests.filter(r=>r==='save').length,savesBeforeCancel+1)
+  assert.equal(files.get(autoPath),'原文甲','Cancelling Save As must leave the original unchanged')
+  cancelSaveAs=false
+  await clean()
+  assert.equal(files.get(autoPath),'原文甲乙丙')
+
+  await chooseSave('switch')
+  await apply()
+  await append('丁')
+  await auto.keyboard.press('Control+n')
+  await auto.locator('#tabs .tab:not(.dirty)',{hasText:'自动保存.md'}).waitFor()
+  assert.equal(files.get(autoPath),'原文甲乙丙丁')
+  const saves=requests.filter(r=>r==='save').length
+  await append('未命名文档')
+  await auto.locator('#tabs .tab',{hasText:'自动保存.md'}).click()
+  await auto.waitForTimeout(300)
+  assert.equal(requests.filter(r=>r==='save').length,saves)
+
+  await chooseSave('cursor')
+  await apply()
+  await append('戊')
+  files.set(autoPath,'外部修改')
+  await editor.press('ArrowLeft')
+  await auto.locator('#changed:visible').waitFor()
+  assert.equal(await auto.locator('#dialog').isVisible(),false)
+  assert.ok(await auto.locator('#tabs .active.dirty').isVisible())
+  assert.equal(files.get(autoPath),'外部修改')
+  await auto.keyboard.press('Control+s')
+  await auto.locator('#dialog[open] button[value=overwrite]').click()
+  await clean()
+  assert.equal(files.get(autoPath),'原文甲乙丙丁戊')
+  await chooseSave('interval')
+  await seconds.fill('1')
+  await apply()
+  await append('待保存')
+  // Turning off auto-save in a second window must also cancel the first window's timer.
+  await hit('settings')
+  const peerMode=page.locator('#dialog select[name=autoSave]')
+  assert.equal(await peerMode.inputValue(),'interval')
+  await peerMode.selectOption('off')
+  await finishSettings('apply')
+  await auto.waitForTimeout(1150)
+  assert.equal(files.get(autoPath),'原文甲乙丙丁戊')
+  await openPrefs()
+  assert.equal(await mode.inputValue(),'off')
+  await auto.close()
+  console.log('Auto-save settings, cursor, idle delay, tab switch, unnamed notes and disk conflicts passed.')
   assert.deepEqual(errors,[])
   assert.deepEqual(unexpected,[])
   writeFileSync('build/ui-success.log',new Date().toISOString())

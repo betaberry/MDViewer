@@ -38,7 +38,7 @@ The interface is in Simplified Chinese. The following labels match the controls 
 | **阅读** · Read | Renders the full document, including footnotes and reference links. Double-click a paragraph to return to editing. |
 | **文件** · Files | Lists subfolders and text files in the selected folder. Open multiple notes in separate tabs. |
 | **大纲** · Outline | Lists document headings. Click a heading to jump to it. |
-| **设置** · Settings | Changes the theme, typeface, text width, and line spacing. The status bar controls zoom, encoding, and line endings. |
+| **设置** · Settings | Changes the theme, typeface, text width, line spacing, and auto-save mode. The status bar controls zoom, encoding, and line endings. |
 
 MDViewer starts with a **VS Code**–inspired dark gray workspace and blue status bar. Open **设置** → **外观主题** to preview **Sublime** (Monokai), Light, Dark, or System. All themes share a compact layout. Switching themes keeps the same interface font sizes, spacing, and document zoom. Click **应用** to save or press Esc to cancel. The sun and moon button in the sidebar switches between Light and the last dark theme you selected.
 
@@ -102,7 +102,18 @@ $$
 
 ## Saving and recovery
 
-**Press Ctrl + S to write changes to disk.** MDViewer writes a temporary file and checks the original for external changes before replacing it. If another app has changed or deleted the file, choose **另存为** (Save As) to keep a separate copy.
+Auto-save is off by default. Open **设置 → 自动保存** (Settings → Auto-save), choose a mode, and click **应用** (Apply). You can still save manually with Ctrl + S.
+
+| Mode | When MDViewer writes a modified file |
+| --- | --- |
+| 移动光标时 · On cursor movement | When you click a different position or move the cursor with the arrow keys. Typing alone does not trigger a save. |
+| 停止输入后 · After a pause | Each edit restarts the delay. |
+| 定时保存 · At intervals | The first edit starts the timer. Saving continues at intervals even while you type. |
+| 切换标签页或窗口时 · On tab or window change | When you switch to another document or leave the MDViewer window. |
+
+Both timers accept whole seconds from 1 to 3600 and default to 3 seconds. Press Ctrl + S once for new documents and recovered drafts before auto-save can update them. The status bar shows **已自动保存** after a successful write.
+
+MDViewer writes a temporary file and checks the original for external changes before replacing it. If another app changes or deletes the file, or a write fails, MDViewer pauses auto-save and keeps your edits. Press Ctrl + S to resolve the issue or Ctrl + Shift + S to save a separate copy.
 
 After about half a second without typing, MDViewer saves a local recovery draft. After an unexpected exit, it reopens recoverable drafts without overwriting the originals. Choosing **不保存** (Don't Save) when closing a note discards its draft.
 

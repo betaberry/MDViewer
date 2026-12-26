@@ -249,7 +249,7 @@ span.md-picture img {max-width:min(45%,320px);vertical-align:middle}
 #dialog .buttons button {height:33px;min-width:74px;border:1px solid var(--border)}
 #dialog .buttons button.primary {border-color:transparent}
 #dialog label {display:flex;align-items:center;justify-content:space-between;gap:18px;margin:12px 0}
-#dialog input[type=text],#dialog select {color:var(--ink);background:var(--paper);padding:6px 9px;border:1px solid var(--border);border-radius:6px;min-width:148px}
+#dialog input[type=text],#dialog input[type=number],#dialog select {color:var(--ink);background:var(--paper);padding:6px 9px;border:1px solid var(--border);border-radius:6px;min-width:148px}
 #dialog input[type=text] {flex:1}
 #dialog:has(.language-picker) {overflow:visible}
 .language-field {display:flex;align-items:center;gap:18px}
@@ -266,8 +266,6 @@ span.md-picture img {max-width:min(45%,320px);vertical-align:middle}
 #language-list button[aria-selected=true] svg {visibility:visible}
 #language-list small,.language-empty {color:var(--muted);font-size:12px}
 .language-empty {padding:9px}
-#dialog .setting-info {font-size:12px;margin:17px 0 0}
-#dialog .setting-info button {color:var(--link);height:22px}
 input {accent-color:var(--accent)}
 #dialog pre {white-space:pre-wrap;font:13px/1.6 var(--mono);height:52vh;overflow-y:auto;user-select:text}
 #toast {position:fixed;z-index:80;bottom:52px;left:50%;transform:translateX(-50%);padding:10px 19px;font-size:13px;line-height:1.6;max-width:min(75vw,700px);overflow-wrap:anywhere;color:white;background:#272e39f5;border-radius:9px;box-shadow:var(--shadow);user-select:text}
@@ -309,7 +307,7 @@ input {accent-color:var(--accent)}
 .diagram-viewer img {flex:none;margin:auto;display:block;height:auto}
 
 /* Keep layout and typography shared when switching themes. */
-:root[data-theme=vscode] :is(button,.file-actions button,#modes,#modes button,.cm-line.md-pre,.article pre,.article blockquote,#dialog select,#dialog input[type=text]) {border-radius:2px}
+:root[data-theme=vscode] :is(button,.file-actions button,#modes,#modes button,.cm-line.md-pre,.article pre,.article blockquote,#dialog select,#dialog input[type=text],#dialog input[type=number]) {border-radius:2px}
 :root[data-theme=vscode] #side {border-color:#181818}
 :root[data-theme=vscode] :is(.tree-item,.outline-item) {border-radius:0}
 :root[data-theme=vscode] #sections button.active {color:var(--title)}
@@ -342,7 +340,12 @@ input {accent-color:var(--accent)}
 
 /* Theme previews stay in the dialog; only Apply persists the selection. */
 #dialog:has(#themes) {width:min(532px,94vw)}
-#themes {margin:18px 0 20px;padding:0 0 17px;min-width:0;border:0;border-bottom:1px solid var(--line)}
+#dialog .preferences {max-height:calc(100vh - 178px);overflow:auto;margin:0 -8px;padding:0 8px}
+#dialog .save-settings {border-top:1px solid var(--line);margin-top:16px;padding-top:3px}
+#dialog .seconds {width:54%;display:flex;align-items:center;gap:9px;color:var(--muted)}
+#dialog .seconds input {min-width:0;width:100%;font:inherit;font-variant-numeric:tabular-nums}
+#dialog #save-hint {font-size:12px;line-height:1.65;margin:0}
+#themes {margin:2px 0 16px;padding:0 0 15px;min-width:0;border:0;border-bottom:1px solid var(--line)}
 #themes legend {font-weight:550;margin-bottom:10px;padding:0}
 .theme-options {display:grid;gap:12px;grid-template-columns:repeat(5,minmax(0,1fr))}
 #dialog #themes label {position:relative;display:flex;flex-direction:column;gap:7px;align-items:stretch;justify-content:start;cursor:pointer;margin:0;min-width:0}

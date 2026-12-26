@@ -120,6 +120,21 @@ namespace MDViewer {
       await core.ExecuteScriptAsync("testApp.call('pasteImage',{path:testApp.tab.path,text:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4////fwAJ+wP9KobjigAAAABJRU5ErkJggg=='}).then(url=>window.imageLink=url)");
       await WaitFor("window.imageLink && imageLink.startsWith('new-note.assets/')","Pasted screenshot receives a relative path");
       SelfTest.Expect(Directory.GetFiles(Path.Combine(Program.Storage,"new-note.assets"),"*.png").Length==1,"Pasted bytes written to adjacent assets folder");
+      const string setAutoSave = "(mode=>{testApp.run('settings');const input=document.querySelector('#dialog select[name=autoSave]');"+
+        "input.value=mode;input.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#dialog button[value=apply]').click()})";
+      await core.ExecuteScriptAsync(setAutoSave+"('cursor')");
+      await core.ExecuteScriptAsync("testApp.tab.view.focus();testApp.tab.view.dispatch({changes:{from:0,insert:'自动保存\\n\\n'},selection:{anchor:4},userEvent:'input.type'})");
+      await WaitFor("testApp.tab.dirty && !testApp.tab.saving","Typing leaves cursor-triggered save pending");
+      await core.ExecuteScriptAsync("testApp.tab.view.dispatch({selection:{anchor:3},userEvent:'select'})");
+      await WaitFor("!testApp.tab.dirty && !testApp.tab.saving","Moving the cursor saves the edited file");
+      SelfTest.Expect(Files.Read(created.path).text=="自动保存\n\n"+shellBlock,"Cursor autosave verified on disk");
+      File.WriteAllText(created.path,"# 磁盘版本");
+      await core.ExecuteScriptAsync("testApp.tab.view.dispatch({changes:{from:0,insert:'本地修改'},selection:{anchor:4},userEvent:'input.type'});testApp.tab.view.dispatch({selection:{anchor:3},userEvent:'select'})");
+      await WaitFor("testApp.tab.dirty && !testApp.tab.saving && !document.getElementById('changed').hidden && !document.querySelector('dialog[open]') && testApp.tab.view.state.doc.toString().startsWith('本地修改')","Autosave keeps local edits on conflict without a dialog");
+      SelfTest.Expect(Files.Read(created.path).text=="# 磁盘版本","Autosave preserves external changes");
+      await core.ExecuteScriptAsync(setAutoSave+"('off')");
+      await core.ExecuteScriptAsync("testApp.run('reload');document.querySelector('#dialog button[value=reload]').click()");
+      await WaitFor("!testApp.tab.dirty && testApp.tab.view.state.doc.toString()==='# 磁盘版本'","Reload resolves the autosave conflict");
       await core.ExecuteScriptAsync("testApp.tab.view.dispatch({changes:{from:0,insert:'未保存'}})");
       await WaitFor("testApp.tab.dirty","Unsaved edits marked");
       await Task.Delay(130);

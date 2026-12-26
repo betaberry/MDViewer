@@ -83,7 +83,10 @@ export function modal(title,body,choices,first) {
       resolve(action && action!=='cancel'?{ ...fields,action }:null)
     }
     dialog.oncancel=e=>{e.preventDefault();finish('cancel')}
-    for(const btn of form.querySelectorAll('.buttons button')) btn.onclick=()=>finish(btn.value)
+    for(const btn of form.querySelectorAll('.buttons button')) btn.onclick=()=>{
+      if(btn===major && !form.reportValidity()) return
+      finish(btn.value)
+    }
   })
 }
 export async function ask(title,text,actions){

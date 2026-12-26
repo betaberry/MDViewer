@@ -27,6 +27,7 @@ namespace MDViewer {
         public bool dirty { get; set; }
         public bool dark { get; set; }
         public bool saveAs { get; set; }
+        public bool automatic { get; set; }
     }
 
     internal sealed partial class MainWindow : Form {
@@ -239,6 +240,7 @@ namespace MDViewer {
             string expected=r.stamp;
             bool choose=path==null || r.saveAs || !opened.ContainsKey(path);
             if (choose) {
+                if (r.automatic) throw new IOException("请先手动选择保存位置。");
                 var selected=SavePicker(r,false);
                 if (selected==null) return null;
                 if (!Files.IsNote(selected)) throw new IOException("请选择 Markdown 或文本扩展名。");
