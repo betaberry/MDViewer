@@ -103,6 +103,15 @@ try {
   await page.locator('.tree-item',{hasText:'Markdown 速查.md'}).click()
   await hit('theme')
   await shot('reference')
+  // Right-clicking also activates background tabs, rebuilding the tab strip.
+  for(const name of ['Markdown 速查.md','开始使用.md','Markdown 速查.md']){
+    await page.locator('#tabs .tab .cut',{hasText:name}).click({button:'right'})
+    const active=page.locator('#tabs .tab.active')
+    assert.equal(await active.locator('.cut').textContent(),name)
+    const tab=await active.boundingBox(), menu=await page.locator('#menu:visible').boundingBox()
+    assert.ok(Math.abs(menu.x-tab.x)<1 && Math.abs(menu.y-tab.y-tab.height-5)<1,'Tab menu opens below '+name)
+    await keys('Escape')
+  }
   await hit('outline')
   await page.locator('.outline-item',{hasText:'公式'}).first().click()
   await shot('math')

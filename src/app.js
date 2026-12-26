@@ -119,7 +119,9 @@ function refreshTabs(){
     tab.oncontextmenu=e=>{
       e.preventDefault()
       switchTo(t)
-      popup(tab,[['save','保存','Save','Ctrl+S'],['saveAs','另存为…','FilePenLine','Ctrl+Shift+S'],
+      // Switching rebuilds the tab strip and may scroll the selected tab into view.
+      const activeTab=$('tabs').querySelector('.tab.active')
+      popup(activeTab,[['save','保存','Save','Ctrl+S'],['saveAs','另存为…','FilePenLine','Ctrl+Shift+S'],
         ['reveal','在文件夹中显示','FolderSearch','',!t.path],['copy-path','复制文件路径','ClipboardCopy','',!t.path],null,
         ['close','关闭标签页','X','Ctrl+W']],run)
     }
@@ -604,7 +606,7 @@ async function settings(){
   }
 }
 async function about(){
-  const choice=await modal('MDViewer 1.3.0',
+  const choice=await modal('MDViewer 1.3.1',
     '<p>适用于 Windows 的本地 Markdown 编辑器。</p><p>点击文字即可编辑。按 Ctrl + / 查看源码，按 Ctrl + Shift + V 切换到阅读视图。</p>',
     [['licenses','第三方许可'],['guide','打开示例笔记'],['cancel','关闭',true]])
   if(choice?.action==='licenses') await modal('第三方许可','<pre>'+escape(await call('licenses'))+'</pre>',[['cancel','关闭',true]])
