@@ -28,7 +28,7 @@
 }
 :is(:root,.theme-sample)[data-theme=sublime] {
   --side:#21211f;--bar-bg:#191a18;--surface:#31322d;--soft:#373832;--hover:#41423b;
-  --chosen:#49483e;--chosen-ink:#ffce85;--btn:#ffb454;--btn-ink:#24241e;--border:#4c4d44;
+  --chosen:#49483e;--chosen-ink:#ffce85;--btn:#a6e22e;--btn-ink:#24241e;--border:#4c4d44;
   --uink:#e0e0d7;--ghost:#a2a296;--scroll:#57584f;--status-bg:#373832;
   --ink:#f8f8f2;--title:#fffef2;--muted:#b8b8a9;--faint:#a3a394;
   --accent:#ffb454;--link:#66d9ef;--paper:#272822;--line:#3d3e37;
