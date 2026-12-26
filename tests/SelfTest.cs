@@ -1,0 +1,102 @@
+using System;
+using System.Text;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.Web.WebView2.Core;
+
+namespace MDViewer {
+  internal static class SelfTest {
+    public static void Expect(bool value,string message) {
+      if (!value) throw new Exception("FAILED: "+message);
+      Console.WriteLine("OK  "+message);
+    }
+    public static void TestFiles(){
+      var folder=Path.Combine(Program.Storage,"文档 与 空格");
+      Directory.CreateDirectory(folder);
+      string path=Path.Combine(folder,"记录 #1.md");
+      var baseText="# 中文标题\n\n**strong**  \n测试换行与 café。🐈\n";
+      foreach(var encoding in new[]{"UTF-8","UTF-8 BOM","UTF-16 LE","UTF-16 BE","UTF-32 LE","UTF-32 BE","GB18030"}) {
+        var text=encoding=="GB18030"? "# 简体中文\n\n编辑后另存为\n" : baseText;
+        foreach(var end in new[]{"LF","CRLF","CR"}){
+          byte[] bytes=Files.Encode(text,encoding,end);
+          File.WriteAllBytes(path,bytes);
+          var doc=Files.Read(path);
+          Expect(doc.encoding==encoding && doc.text==text && doc.eol==end && bytes.SequenceEqual(Files.Encode(doc.text,doc.encoding,doc.eol)),"Roundtrip "+encoding+" "+end);
+        }
+      }
+      var initial=Files.Read(path);
+      var change=Files.Encode("external","UTF-8","LF");
+      File.WriteAllBytes(path,change);
+      Expect(!Files.Write(path,Files.Encode("ignored","UTF-8","LF"),initial.stamp) && File.ReadAllBytes(path).SequenceEqual(change),"Conflict leaves disk version intact");
+      Expect(Files.Write(path,Files.Encode(baseText,"UTF-8","LF"),Files.Stamp(path)) && Files.Read(path).text==baseText,"Atomic save and reopen");
+      Expect(Directory.GetFiles(folder,"*.tmp").Length==0,"No temp files left");
+      string image=Path.Combine(folder,"图片 #2.png");
+      var relative=Files.Relative(path,image);
+      Expect(Files.Resolve(path,relative)==image,"Chinese image path with spaces and #");
+      Expect(Files.Resolve(path,"https://example.invalid/test.png")==null && Files.Resolve(path,"//host/share")==null && Files.Resolve(path,@"\\host\share")==null,"Remote resources rejected");
+      var bad=Path.Combine(folder,"binary.md");
+      File.WriteAllBytes(bad,new byte[]{0,1,2,3,4});
+      bool blocked=false;
+      try{Files.Read(bad);}catch(IOException){blocked=true;}
+      Expect(blocked,"Binary input rejected");
+      Expect(!Files.IsNote("evil.exe") && Files.IsNote("x.Markdown") && Files.IsNote("x.MD"),"Extension allowlist");
+    }
+  }
+
+  internal sealed partial class MainWindow {
+    async Task WaitFor(string expression,string label,int tries=65){
+      for(int i=0;i<tries;i++){
+        if(await core.ExecuteScriptAsync("Boolean("+expression+")")=="true"){SelfTest.Expect(true,label);return;}
+        await Task.Delay(120);
+      }
+      string msg=await core.ExecuteScriptAsync("JSON.stringify({body:document.body?.innerText?.slice(0,600),error:window.testError,url:location.href})");
+      throw new Exception("Timed out: "+label+" "+msg);
+    }
+    async Task Verify() {
+      await WaitFor("document.body?.dataset.ready==='true' && window.testApp","Desktop WebView2 launched",140);
+      await core.ExecuteScriptAsync("window.addEventListener('error', e=>{window.testError=String(e.message)});window.addEventListener('unhandledrejection', e=>{window.testError=String(e.reason)})");
+      await WaitFor("testApp.tab.name==='开始使用.md' && document.querySelectorAll('.md-check').length===3","Embedded guide with tasks");
+      await WaitFor("document.querySelector('.md-picture img')?.naturalWidth>1000","Embedded guide image read from disk");
+      await Task.Delay(300);
+      using(var file=File.Create(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"desktop.png")))
+         await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,file);
+      await core.ExecuteScriptAsync("testApp.run('read')");
+      await WaitFor("document.querySelector('.reader img')?.naturalWidth>1000","Reading view and percent-encoded image");
+      await core.ExecuteScriptAsync("testApp.run('edit');testApp.tab.view.dispatch({changes:{from:testApp.tab.view.state.doc.length,insert:'\\n\\n$E = mc^2$\\n'}});testApp.run('export').then(()=>window.exportDone=true)");
+      await WaitFor("window.exportDone","Offline HTML export completed");
+      var exported=File.ReadAllText(Path.Combine(Program.Storage,"export.html"));
+      SelfTest.Expect(exported.Contains("data:image/png;base64,") && exported.Contains("data:font/woff2;base64,") && exported.Contains("class=\"katex\"") && !exported.Contains("src=\"/image?"),"Offline HTML embeds local image, formula and fonts");
+      await core.ExecuteScriptAsync("testApp.run('source')");
+      await WaitFor("document.querySelector('.cm-editor.source') && testApp.tab.view.state.doc.toString().startsWith('# ')","Source mode preserves original");
+      await core.ExecuteScriptAsync("testApp.run('edit');let v=testApp.tab.view;v.dispatch({changes:{from:v.state.doc.length,insert:'中文桌面验证\\n'}})");
+      await WaitFor("testApp.tab.dirty && document.querySelector('.tab.dirty')","Dirty tracking");
+      await core.ExecuteScriptAsync("testApp.run('save')");
+      await WaitFor("!testApp.tab.dirty && !testApp.tab.saving","Native save via WebView2 message");
+      var saved=Files.Read(Path.Combine(Program.Storage,"示例笔记","开始使用.md"));
+      SelfTest.Expect(saved.text.Contains("中文桌面验证"),"Disk write verified");
+      File.WriteAllText(saved.path,"# 外部改动");
+      await core.ExecuteScriptAsync("testApp.inspect()");
+      await WaitFor("!document.getElementById('changed').hidden","External edit detected on focus");
+      await core.ExecuteScriptAsync("testApp.run('new');testApp.tab.view.dispatch({changes:{from:0,insert:'uncommitted'}})");
+      await WaitFor("testApp.tab.dirty","New document dirty");
+      await core.ExecuteScriptAsync("testApp.run('save')");
+      await WaitFor("!testApp.tab.dirty && testApp.tab.name==='new-note.md'","Save a new document");
+      var created=Files.Read(Path.Combine(Program.Storage,"new-note.md"));
+      SelfTest.Expect(created.text=="uncommitted" && created.encoding=="UTF-8","New file is plain UTF-8 on disk");
+      await core.ExecuteScriptAsync("testApp.call('pasteImage',{path:testApp.tab.path,text:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4////fwAJ+wP9KobjigAAAABJRU5ErkJggg=='}).then(url=>window.imageLink=url)");
+      await WaitFor("window.imageLink && imageLink.startsWith('new-note.assets/')","Pasted screenshot receives a relative path");
+      SelfTest.Expect(Directory.GetFiles(Path.Combine(Program.Storage,"new-note.assets"),"*.png").Length==1,"Pasted bytes written to adjacent assets folder");
+      await core.ExecuteScriptAsync("testApp.tab.view.dispatch({changes:{from:0,insert:'未保存'}})");
+      await WaitFor("testApp.tab.dirty","Unsaved edits marked");
+      await Task.Delay(130);
+      Close();
+      await WaitFor("document.querySelector('dialog[open]')","Native close triggers unsaved warning");
+      await core.ExecuteScriptAsync("document.querySelector('dialog button[value=cancel]').click()");
+      await WaitFor("!document.querySelector('dialog[open]') && testApp.tab.dirty && !window.testError","Cancel close retains changes");
+      Console.WriteLine("Desktop integration checks passed.");
+      closing=true;
+      Close();
+    }
+  }
+}

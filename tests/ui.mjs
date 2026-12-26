@@ -1,0 +1,251 @@
+import { chromium } from 'playwright-core'
+import {existsSync,readFileSync,mkdirSync,writeFileSync} from 'node:fs'
+import {resolve,basename} from 'node:path'
+import assert from 'node:assert/strict'
+
+const dir='build/screens'
+mkdirSync(dir,{recursive:true})
+const exe=[process.env.CHROME_PATH,'C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].filter(Boolean).find(existsSync)
+if(!exe) throw Error('Set CHROME_PATH to a Chromium browser.')
+const browser = await chromium.launch({executablePath:exe,headless:true,chromiumSandbox:true,args:['--disable-background-networking','--disable-extensions','--disable-gpu','--disable-sync','--no-first-run','--disable-default-apps','--no-default-browser-check']})
+const ctx = await browser.newContext({viewport:{width:1360,height:900},deviceScaleFactor:1,locale:'zh-CN'})
+const page = await ctx.newPage()
+const errors=[],unexpected=[]
+const sample='D:\\test\\示例笔记'
+const files=new Map()
+for(const f of ['开始使用.md','Markdown 速查.md','快捷键.md']) files.set(sample+'\\'+f,readFileSync('examples/'+f,'utf8'))
+const stamp=text=>String(text?.length)+':'+text?.slice(-20)
+const requests=[]
+let exported=''
+await ctx.exposeBinding('nativeApi',async(s,req)=>{
+  requests.push(req.method)
+  switch(req.method) {
+    case 'init': return {examples:sample,paths:[]}
+    case 'read': {
+      const text=files.get(req.path)
+      if(typeof text!=='string') throw Error('Missing '+req.path)
+      return {path:req.path,text,eol:'LF',encoding:'UTF-8',stamp:stamp(text)}
+    }
+    case 'list': return Array.from(files.keys(),path=>({path,name:basename(path),folder:false}))
+    case 'save': {
+      const path=req.path || 'D:\\test\\新建.md'
+      if(req.path && req.stamp!==stamp(files.get(path))) return {status:'conflict',stamp:stamp(files.get(path))}
+      files.set(path,req.text)
+      return {status:'saved',path,stamp:stamp(req.text)}
+    }
+    case 'paste':return {text:'右键粘贴\r\n测试'}
+    case 'stamp':return stamp(files.get(req.path))
+    case 'styles':return readFileSync('src/article.css','utf8')
+    case 'export':exported=req.text;return '导出.html'
+    case 'chooseFolder':return sample
+    case 'state':case 'cancelClose':case 'close':case 'clipboard':return null
+    case 'follow':return sample+'\\'+decodeURIComponent(req.target)
+    default:throw Error('Unsupported mock method '+req.method)
+  }
+})
+await ctx.addInitScript(()=>{
+  const listeners=[]
+  const post=(data)=>listeners.forEach(fn=>fn({data}))
+  window.fireNative=command=>post({command})
+  window.chrome.webview={
+    addEventListener:(event,listener)=>listeners.push(listener),
+    async postMessage(msg){
+      try{const value=await window.nativeApi(msg);if(msg.id)post({id:msg.id,value})}
+      catch(e){post({id:msg.id,error:e.message})}
+    }
+  }
+})
+await ctx.route('**/*',async route=>{
+  const url=new URL(route.request().url())
+  if (url.origin!=='https://mdviewer.local'){unexpected.push(url.href);return route.abort()}
+  const path=url.pathname==='/image'?'examples/山岚.png':'build/web/'+basename(url.pathname)
+  if(!existsSync(path)) {unexpected.push(url.href);return route.abort()}
+  return route.fulfill({path:resolve(path)})
+})
+page.on('pageerror',e=>{errors.push(e.message);console.error('Page error:',e.stack)})
+page.on('console',msg=>{if(msg.type()==='error'){errors.push(msg.text());console.error('Console:',msg.text().slice(0,500))}})
+const ready=async p=>{
+  await p.goto('https://mdviewer.local/index.html')
+  await p.waitForSelector('body[data-ready=true]',{timeout:8000})
+  await p.evaluate(()=>document.fonts.ready)
+}
+const shot=async name=>{await page.waitForTimeout(280);await page.screenshot({path:dir+'/'+name+'.png',animations:'disabled'})}
+const cmd=id=>page.locator('button[data-do="'+id+'"]:visible').first()
+const hit=id=>cmd(id).click({timeout:3000})
+const keys=s=>page.keyboard.press(s)
+const input=page.locator('.doc:visible .cm-content:visible')
+const waitMode=async mode=>page.locator('#modes button.active[data-do="'+mode+'"]').waitFor({timeout:2000})
+try {
+  page.setDefaultTimeout(4000)
+  await ready(page)
+  await page.evaluate(()=>{window.seenKeys=[];window.addEventListener('keydown',e=>window.seenKeys.push([e.key,e.ctrlKey,e.target.tagName,document.querySelector('#saved').textContent]),true)})
+  await shot('home')
+  const title=await page.locator('#tabs .active .cut').textContent()
+  console.log('Opened',title)
+  assert.equal(title,'开始使用.md')
+  assert.equal(await page.locator('.md-check').count(),3)
+  await hit('outline')
+  await hit('read')
+  await shot('read')
+  await hit('source')
+  await shot('source')
+  await hit('files')
+  await hit('edit')
+  await page.locator('.tree-item',{hasText:'Markdown 速查.md'}).click()
+  await hit('theme')
+  await shot('reference')
+  await hit('outline')
+  await page.locator('.outline-item',{hasText:'公式'}).first().click()
+  await shot('math')
+  await hit('theme')
+  await hit('new')
+  await shot('new')
+  await page.setViewportSize({width:760,height:590})
+  await page.locator('#tabs .tab').first().click()
+  await shot('small')
+  // Edit through real mouse and keyboard events, not by replacing the state directly.
+  await page.setViewportSize({width:1360,height:900})
+  await page.locator('.doc:visible .md-check').nth(1).click()
+  await page.locator('#tabs .active.dirty').waitFor()
+  assert.equal(await page.locator('.doc:visible .md-check[aria-checked=true]').count(),2)
+  await keys('Control+s')
+  await page.locator('#tabs .active:not(.dirty)').waitFor()
+  assert.ok(files.get(sample+'\\开始使用.md').includes('- [x] 点击方框'))
+  await hit('read')
+  await hit('export')
+  await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('已导出'))
+  assert.ok(exported.includes('data:image/png;base64,') && exported.includes('<article'))
+  await hit('edit')
+  await keys('Control+n')
+  await input.focus()
+  await page.keyboard.insertText('山川与湖泊')
+  await keys('Control+a')
+  await keys('Control+b')
+  await keys('Control+/')
+  await waitMode('source')
+  await page.waitForTimeout(120)
+  assert.equal(await input.innerText(),'**山川与湖泊**')
+  assert.equal(await page.locator('.doc:visible .source').count(),1)
+  await keys('Control+z')
+  assert.equal(await input.innerText(),'山川与湖泊')
+  await keys('Control+y')
+  assert.equal(await input.innerText(),'**山川与湖泊**')
+  await keys('Control+a')
+  await page.keyboard.insertText('# 一篇测试笔记\n\n## 内容\n\n热茶 coffee\n\n- [ ] 早起\n\n> 湖畔散步')
+  await keys('Control+s')
+  await page.locator('#tabs .active:not(.dirty)').waitFor()
+  const fresh='D:\\test\\新建.md'
+  assert.ok(files.get(fresh).startsWith('# 一篇测试笔记'))
+  await keys('Control+/')
+  await waitMode('edit')
+  await page.waitForTimeout(160)
+  await keys('Control+f')
+  await page.locator('.cm-search input[name=search]').fill('coffee')
+  await page.locator('.cm-search input[name=replace]').fill('拿铁')
+  await shot('search')
+  await page.locator('button[name=replaceAll]').click()
+  await page.locator('button[name=close]').click()
+  await keys('Control+s')
+  await page.locator('#tabs .active:not(.dirty)').waitFor()
+  assert.ok(files.get(fresh).includes('热茶 拿铁'))
+  await keys('Control+End')
+  await keys('Enter')
+  await page.keyboard.insertText('没有保存')
+  await keys('Control+w')
+  await page.locator('#dialog[open]').waitFor()
+  await shot('close')
+  await page.locator('dialog button[value=cancel]').click()
+  await page.locator('#tabs .active.dirty').waitFor()
+  const edited=files.get(fresh)
+  files.set(fresh,'# 被其他程序修改')
+  await page.evaluate(()=>window.fireNative('activate'))
+  await page.locator('#changed:visible').waitFor()
+  await keys('Control+s')
+  await page.locator('#dialog[open]').waitFor()
+  await page.locator('dialog button[value=cancel]').click()
+  assert.equal(files.get(fresh),'# 被其他程序修改')
+  await keys('Control+s')
+  await page.locator('dialog button[value=overwrite]').click()
+  await page.locator('#tabs .active:not(.dirty)').waitFor()
+  assert.ok(files.get(fresh)!==edited && files.get(fresh).includes('没有保存'))
+  await keys('Control+n')
+  await page.keyboard.insertText('草稿独立恢复 123')
+  await page.waitForTimeout(750)
+  const sibling=await ctx.newPage()
+  await ready(sibling)
+  assert.ok(!(await sibling.locator('body').innerText()).includes('草稿独立恢复 123'))
+  await sibling.close()
+  await page.reload()
+  await page.waitForSelector('body[data-ready=true]')
+  await page.locator('#tabs .active.dirty').waitFor()
+  assert.ok((await input.innerText()).includes('草稿独立恢复 123'))
+  await keys('Control+w')
+  await page.locator('dialog button[value=discard]').click()
+  await page.locator('#tabs .active:not(.dirty)').waitFor()
+  await input.focus()
+  await page.keyboard.insertText('![不访问](https://example.invalid/img.png)\n\n<script>alert("never")</script>\n\n$E=mc^2$')
+  await hit('read')
+  assert.equal(await page.locator('.doc:visible .reader script').count(),0)
+  assert.equal(await page.locator('.doc:visible .reader img').count(),0)
+  assert.equal(await page.locator('.doc:visible .reader .katex').count(),1)
+  await hit('edit')
+  await keys('Control+End')
+  await hit('table')
+  await page.locator('#menu .grid button').nth(18).click()
+  await page.locator('[data-cell="0-0"]').fill('条目名称')
+  await page.locator('[data-cell="1-0"]').fill('中文 | 竖线')
+  await page.locator('[data-grid=add-row]').click()
+  await page.locator('[data-grid=del-row]').click()
+  await shot('table')
+  await page.locator('dialog button[value=apply]').click()
+  await page.locator('.doc:visible .md-table th').first().click()
+  assert.equal(await page.locator('[data-cell="0-0"]').inputValue(),'条目名称')
+  await page.locator('[data-cell="1-1"]').fill('新内容')
+  await page.locator('dialog button[value=apply]').click()
+  await keys('Control+/')
+  assert.ok((await input.innerText()).includes('| --- | --- | --- |'))
+  await hit('read')
+  assert.equal(await page.locator('.doc:visible .reader tbody tr').count(),2)
+  assert.ok((await page.locator('.doc:visible .reader table').innerText()).includes('新内容'))
+  await hit('edit')
+  await hit('settings')
+  await page.locator('#dialog select[name=width]').selectOption('680')
+  await page.locator('#dialog button[value=apply]').click()
+  assert.equal(await page.evaluate(()=>document.documentElement.style.getPropertyValue('--width')),'680px')
+  await keys('F11')
+  assert.equal(await page.locator('#toolbar').isVisible(),false)
+  await keys('Escape')
+  assert.equal(await page.locator('#toolbar').isVisible(),true)
+  console.log('Keyboard, save, search, export, conflict, close, multi-window recovery and untrusted document checks passed.')
+  await keys('Control+n')
+  await input.click({button:'right'})
+  await page.locator('#menu [data-action=paste]').click()
+  await page.waitForFunction(()=>document.querySelector('#saved').textContent==='未保存')
+  assert.ok((await input.innerText()).includes('右键粘贴'))
+  await keys('Control+a')
+  await input.click({button:'right'})
+  await page.locator('#menu [data-action=copy]').click()
+  await keys('Control+a')
+  // Simulate a multi-stage Chinese IME composition using the browser input pipeline.
+  const client=await ctx.newCDPSession(page)
+  await client.send('Input.imeSetComposition',{text:'pin yin',selectionStart:7,selectionEnd:7})
+  await client.send('Input.imeSetComposition',{text:'拼音',selectionStart:2,selectionEnd:2})
+  await client.send('Input.insertText',{text:'拼音输入'})
+  await keys('Control+/')
+  await waitMode('source')
+  assert.equal(await input.innerText(),'拼音输入')
+  await client.detach()
+  console.log('Context menu and Chinese composition passed.')
+  assert.deepEqual(errors,[])
+  assert.deepEqual(unexpected,[])
+  writeFileSync('build/ui-success.log',new Date().toISOString())
+  console.log('Basic UI and offline checks passed.')
+} catch(e){
+  console.error('UI test failed:',e)
+  writeFileSync('build/ui-failure.log',e.stack+'\n'+JSON.stringify(await page.evaluate(()=>window.seenKeys?.slice(-10)).catch(()=>'')))
+  await shot('fail').catch(()=>{})
+  console.error(await page.locator('body').innerText().catch(()=>''),requests.slice(-12))
+  process.exitCode=1
+} finally {
+  await browser.close()
+}

@@ -1,0 +1,753 @@
+import {EditorView} from '@codemirror/view'
+import {call, send, get, put} from './bridge.js'
+import {recover, snapshot, clearDraft} from './recovery.js'
+import {icon, hydrate} from './icons.js'
+import {render, outline, escape, countWords, leaf, key, fileId, exportPage} from './markdown.js'
+import {parseGrid,startGrid} from './table.js'
+import {gridDialog} from './grid.js'
+import {largeDocument,refreshLive} from './live.js'
+import {createEditor, format, undoDepth, redoDepth, searchFor, closeSearchPanel, selected, insert, insertBlock} from './editor.js'
+import {$, say, fail, hideMenu, popup, modal, tablePicker, ask, formats, buildTools, Sidebar} from './ui.js'
+
+const tabs=[]
+const prefs={side:true,sideWidth:246,theme:'light',zoom:100,width:810,font:'sans',line:1.85,...get('settings',{})}
+const match=matchMedia('(prefers-color-scheme: dark)')
+const narrow=matchMedia('(max-width: 840px)')
+const style=document.documentElement.style
+const run=id=>perform(id).catch(fail)
+let current, examples, sidebar, blank=0, quitting=false, booting=true, pendingOpen=new Map(), lastTitle=''
+const doButton=id=>document.querySelector('[data-do="'+id+'"]')
+const selectedTheme=()=>prefs.theme==='system'?(match.matches?'dark':'light'):prefs.theme
+const fonts={
+  sans:'"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif',
+  serif:'Georgia,"SimSun","Songti SC",serif',
+  mono:'var(--mono)'
+}
+function applyPrefs(){
+  put('settings',prefs)
+  const theme=selectedTheme()
+  document.documentElement.dataset.theme=theme
+  doButton('theme').innerHTML=icon(theme==='dark'?'Sun':'Moon')
+  doButton('theme').title=theme==='dark'?'切换浅色模式':'切换深色模式'
+  style.setProperty('--size',16*prefs.zoom/100+'px')
+  style.setProperty('--side-width',prefs.sideWidth+'px')
+  style.setProperty('--width',prefs.width+'px')
+  style.setProperty('--writing',fonts[prefs.font]||fonts.sans)
+  style.setProperty('--rhythm',prefs.line)
+  $('zoom').textContent=prefs.zoom+'%'
+  document.body.classList.toggle('hide-side',!prefs.side || narrow.matches)
+  for(const tab of tabs) tab.view.requestMeasure()
+}
+function status(){
+  const t=current
+  if(!t) return
+  const view=t.view, {doc,selection}=view.state, {head,from,to}=selection.main
+  const line=doc.lineAt(head)
+  const reader=t.mode==='read'
+  $('cursor').textContent=reader?'阅读模式':'行 '+line.number+'，列 '+(head-line.from+1)
+  $('words').textContent=(from!==to && !reader?'已选 '+(to-from)+' / ':'')+(t.words??0).toLocaleString('zh-CN')+' 字'
+  $('encoding').textContent=t.encoding
+  $('eol').textContent=t.eol
+  $('saved').innerHTML=icon(t.dirty?'FilePenLine':t.path?'CircleCheck':'FileText',14)+(t.saving?'正在保存…':t.dirty?'未保存':t.path?'已保存':'新文档')
+  $('saved').classList.toggle('warn',t.dirty)
+  $('saved').title=t.path||'保存文档  Ctrl+S'
+  const type=/^\s*(#{1,6})(?:\s|$)/.exec(line.text)
+  $('type').textContent=type?'标题 '+type[1].length:'正文'
+  doButton('undo').disabled=undoDepth(view.state)===0
+  doButton('redo').disabled=redoDepth(view.state)===0
+  for(const [cmd,re] of [['task',/^\s*[-+*] \[[ xX]\]/],['ordered',/^\s*\d+[.)] /],['quote',/^\s*>/],['bullet',/^\s*[-+*] (?!\[[ xX]\])/]]){
+    doButton(cmd).classList.toggle('chosen',re.test(line.text))
+  }
+  if (!reader) sidebar.highlight(line.number)
+  $('changed').hidden=!t.changed
+  if(t.changed){
+    $('change-text').textContent=t.changed==='missing'?'原文件已被移动或删除。':'文件已在其他程序中更改。当前编辑内容已保留。'
+    doButton('reload').hidden=t.changed==='missing'
+  }
+  const dirty=tabs.some(x=>x.dirty)
+  const title=t.name+':'+dirty
+  if(lastTitle!==title){send('state',{name:t.name,dirty}); lastTitle=title}
+}
+function refreshTabs(){
+  if(!current) return
+  $('tabs').replaceChildren()
+  for(const t of tabs){
+    const tab=document.createElement('div')
+    tab.className='tab'+(t===current?' active':'')+(t.dirty?' dirty':'')
+    tab.setAttribute('role','tab')
+    tab.setAttribute('aria-selected',String(t===current))
+    tab.title=t.path||t.name
+    tab.innerHTML=icon('FileText',16)+'<span class="cut">'+escape(t.name)+'</span><button title="关闭标签页  Ctrl+W" aria-label="关闭标签页">'+icon('X',14)+'</button>'
+    tab.onclick=()=>switchTo(t)
+    tab.onauxclick=e=>{if(e.button===1) closeTab(t).catch(fail)}
+    tab.querySelector('button').onclick=e=>{e.stopPropagation();closeTab(t).catch(fail)}
+    tab.oncontextmenu=e=>{
+      e.preventDefault()
+      switchTo(t)
+      popup(tab,[['save','保存','Save','Ctrl+S'],['saveAs','另存为…','FilePenLine','Ctrl+Shift+S'],
+        ['reveal','在文件夹中显示','FolderSearch','',!t.path],['copy-path','复制文件路径','ClipboardCopy','',!t.path],null,
+        ['close','关闭标签页','X','Ctrl+W']],run)
+    }
+    $('tabs').append(tab)
+  }
+  $('tabs').querySelector('.active')?.scrollIntoView({block:'nearest',inline:'nearest'})
+  sidebar.update(current,tabs)
+  status()
+}
+function info(t) {
+  const text=t.view.state.doc.toString()
+  t.words=countWords(text)
+  t.headings=largeDocument(t.view.state.doc) ? [] : outline(text)
+  if(current===t){
+    sidebar.headings(t.headings,goLine)
+    status()
+  }
+}
+function scheduleDraft(t) {
+  clearTimeout(t.draftTimer)
+  if(!t.dirty){clearDraft(t.id).catch(fail);return}
+  t.draftTimer=setTimeout(()=>{
+    if(t.dirty && tabs.includes(t)) snapshot(t).catch(()=>say('暂时无法保存恢复草稿，请及时按 Ctrl+S 保存。',true))
+  },450)
+}
+function modified(t) {
+  const doc=t.view.state.doc
+  const was=t.dirty
+  t.dirty=!t.saved || !doc.eq(t.saved) || t.eol!==t.baseEol || t.encoding!==t.baseEncoding
+  scheduleDraft(t)
+  if (was!==t.dirty) refreshTabs()
+  if(current===t) status()
+}
+function updated(t,update){
+  if (update.docChanged){
+    modified(t)
+    clearTimeout(t.infoTimer)
+    t.infoTimer=setTimeout(()=>info(t),220)
+  } else if(current===t && update.selectionSet) status()
+}
+function highlightScroll(t) {
+  if(t!==current || t.scrollFrame || sidebar.section!=='outline') return
+  t.scrollFrame=requestAnimationFrame(()=>{
+    t.scrollFrame=0
+    if(t!==current) return
+    if (t.mode==='read') {
+      const y=t.reader.getBoundingClientRect().top+72
+      let line=1
+      for(const el of t.reader.querySelectorAll('h1,h2,h3,h4,h5,h6')){
+        if (el.getBoundingClientRect().top>y) break
+        line=Number(el.dataset.line)
+      }
+      sidebar.highlight(line)
+    } else sidebar.highlight(topLine(t))
+  })
+}
+function topLine(t){
+  const view=t.view
+  return view.state.doc.lineAt(view.lineBlockAtHeight(Math.max(0,view.scrollDOM.scrollTop+25)).from).number
+}
+function goLine(n){
+  const t=current
+  if(!t) return
+  if(t.mode==='read'){
+    const item=t.reader.querySelector('[data-line="'+n+'"]')
+    if(item) item.scrollIntoView({block:'start'})
+  } else {
+    const line=t.view.state.doc.line(Math.max(1,Math.min(t.view.state.doc.lines,n)))
+    t.view.dispatch({selection:{anchor:line.from},effects:EditorView.scrollIntoView(line.from,{y:'start',yMargin:28})})
+    t.view.focus()
+  }
+  sidebar.highlight(n)
+  if(narrow.matches) document.body.classList.add('hide-side')
+}
+function fillReader(t){
+  const result=render(t.view.state.doc.toString(),t.path)
+  const article=document.createElement('article')
+  article.className='article'
+  article.innerHTML=result.html
+  for(const code of article.querySelectorAll('pre > code')){
+    const button=document.createElement('button')
+    button.className='copy-code'
+    button.innerHTML=icon('ClipboardCopy',15)+'复制'
+    button.onclick=()=>call('clipboard',{text:code.textContent}).then(()=>say('已复制代码')).catch(fail)
+    code.parentNode.append(button)
+  }
+  t.reader.replaceChildren(article)
+  t.reader.onclick=e=>{
+    const link=e.target.closest('a')
+    if(link){e.preventDefault(); follow(t,link.getAttribute('href')).catch(fail)}
+  }
+  t.reader.ondblclick=e=>{
+    const row=e.target.closest('[data-line]')
+    if(row && !e.target.closest('a') && !window.getSelection().toString()){
+      setMode(t,'edit')
+      goLine(Number(row.dataset.line))
+    }
+  }
+}
+function showMode(t){
+  for(const b of $('modes').querySelectorAll('button')){
+    b.classList.toggle('active',b.dataset.do===t.mode)
+    b.setAttribute('aria-pressed',String(b.dataset.do===t.mode))
+  }
+  $('formats').hidden=t.mode==='read'
+  $('read-tools').hidden=t.mode!=='read'
+  t.reader.hidden=t.mode!=='read'
+  t.view.dom.style.display=t.mode==='read'?'none':''
+  status()
+}
+function setMode(t,mode){
+  if(t.mode===mode) return
+  if(mode==='edit' && largeDocument(t.view.state.doc)){
+    say('较大的文件使用源码模式，可切换到阅读视图。')
+    mode='source'
+  }
+  const old=t.mode
+  let line
+  if(old==='read'){
+    const items=Array.from(t.reader.querySelectorAll('[data-line]'))
+    const top=t.reader.getBoundingClientRect().top+8
+    line=Number(items.find(e=>e.getBoundingClientRect().bottom>=top)?.dataset.line||1)
+  } else line=topLine(t)
+  if(mode==='read'){
+    closeSearchPanel(t.view)
+    fillReader(t)
+  }
+  t.mode=mode
+  if(mode!=='read') t.view.changeMode(mode)
+  showMode(t)
+  if(mode==='read'){
+    t.reader.focus({preventScroll:true})
+    t.reader.scrollTop=0
+    const target=Array.from(t.reader.querySelectorAll('[data-line]')).reverse().find(el=>+el.dataset.line<=line)
+    if(target && line>2) target.scrollIntoView({block:'start'})
+  } else {
+    t.view.requestMeasure()
+    t.view.focus()
+    if(line>2){
+      const pos=t.view.state.doc.line(Math.min(t.view.state.doc.lines,line)).from
+      t.view.dispatch({effects:EditorView.scrollIntoView(pos,{y:'start',yMargin:28})})
+    } else t.view.scrollDOM.scrollTop=0
+    t.reader.replaceChildren()
+  }
+}
+function switchTo(t,focus=false){
+  if(current) current.container.hidden=true
+  current=t
+  t.container.hidden=false
+  t.view.requestMeasure()
+  showMode(t)
+  sidebar.headings(t.headings || [],goLine)
+  refreshTabs()
+  if(focus && t.mode!=='read') t.view.focus()
+  if(t.mode==='read') highlightScroll(t)
+}
+function discard(t) {
+  clearTimeout(t.infoTimer)
+  clearTimeout(t.draftTimer)
+  clearDraft(t.id).catch(fail)
+  const idx=tabs.indexOf(t)
+  if(idx>=0) tabs.splice(idx,1)
+  if(current===t) current=null
+  t.view.destroy()
+  t.container.remove()
+}
+function addTab(data={},recovered=false,replace=null){
+  const disposable=replace || (!recovered && current && !current.path && !current.dirty && !current.view.state.doc.length && data.path ? current:null)
+  let idx=tabs.length
+  if(disposable){idx=tabs.indexOf(disposable);discard(disposable)}
+  const container=document.createElement('section')
+  container.className='doc'
+  container.hidden=true
+  const reader=document.createElement('div')
+  reader.className='reader'
+  reader.tabIndex=-1
+  reader.hidden=true
+  container.append(reader)
+  $('stage').append(container)
+  const t={
+    id:data.id || crypto.randomUUID(),path:data.path || '',name:data.name || leaf(data.path) || ('未命名 '+(++blank)+'.md'),
+    stamp:data.stamp || '',initial:data.text || '',encoding:data.encoding || 'UTF-8',eol:data.eol || 'CRLF',
+    mode:'edit',dirty:recovered,reader,container
+  }
+  if(t.initial.length>500000 || t.initial.split('\n',6502).length>6500) t.mode='source'
+  t.baseEncoding=t.encoding
+  t.baseEol=t.eol
+  t.view=createEditor(t,container,{
+    update:u=>updated(t,u),scroll:()=>highlightScroll(t),
+    follow:href=>follow(t,href).catch(fail),paste:file=>pasteImage(t,file).catch(fail)
+  })
+  t.initial=null
+  t.saved=recovered?null:t.view.state.doc
+  reader.addEventListener('scroll',()=>highlightScroll(t),{passive:true})
+  tabs.splice(idx,0,t)
+  info(t)
+  switchTo(t,!t.path && !recovered)
+  if(t.mode==='source') say('较大的文件已使用源码模式打开。')
+  return t
+}
+async function openPath(path){
+  const id=key(path)
+  const existing=tabs.find(t=>key(t.path)===id)
+  if(existing){switchTo(existing);return existing}
+  if(pendingOpen.has(id)) return pendingOpen.get(id)
+  const task=call('read',{path}).then(data=>{
+    const t=addTab(data)
+    sidebar.remember(t.path)
+    if(narrow.matches) document.body.classList.add('hide-side')
+    return t
+  }).finally(()=>pendingOpen.delete(id))
+  pendingOpen.set(id,task)
+  return task
+}
+async function openSet(data){
+  if(!data) return
+  if(data.folder) await sidebar.load(data.folder)
+  for(const path of (data.paths||[])){
+    try { await openPath(path) } catch(e) {fail(e)}
+  }
+}
+async function reload(t){
+  if(!t.path) return
+  if(t.dirty && await ask('重新加载？','尚未保存的修改将被磁盘上的内容替换。',[['cancel','取消',true],['reload','重新加载']])!=='reload') return
+  const data=await call('read',{path:t.path})
+  const mode=t.mode
+  const next=addTab(data,false,t)
+  if(mode!=='edit') setMode(next,mode)
+}
+async function save(t,saveAs=false){
+  if(t.saving){
+    const ok=await t.saving
+    if(!tabs.includes(t)) return false
+    if(!t.dirty && !saveAs) return ok
+  }
+  if(!t.dirty && t.path && !saveAs && !t.changed){ say('文档已保存');return true }
+  const operation=async()=>{
+    const snapshot=t.view.state.doc
+    const r={path:t.path,name:t.name,text:snapshot.toString(),encoding:t.encoding,eol:t.eol,stamp:t.stamp,saveAs,
+      others:tabs.filter(x=>x!==t && x.path).map(x=>x.path),folder:sidebar.root===examples?'':sidebar.root}
+    while(true) {
+      const result=await call('save',r)
+      if(!result) return false
+      if(result.status==='conflict'){
+        const choice=await ask('磁盘上的文件已变化',result.stamp==='missing'?'原文件已被移动或删除。要按原路径重新创建，还是另存一份？':'其他程序修改了「'+t.name+'」。另存为可以保留两个版本。',
+          [['cancel','取消'],['overwrite',result.stamp==='missing'?'重新创建':'覆盖原文件'],['copy','另存为',true]])
+        if(!choice) return false
+        r.saveAs=choice==='copy'
+        if(!r.saveAs) r.stamp=result.stamp
+        continue
+      }
+      const renamed=t.path!==result.path
+      t.path=result.path
+      t.name=leaf(t.path)
+      t.stamp=result.stamp
+      t.saved=snapshot
+      t.baseEncoding=r.encoding
+      t.baseEol=r.eol
+      t.changed=''
+      t.dismissed=''
+      modified(t)
+      if(!t.dirty) await clearDraft(t.id).catch(fail)
+      sidebar.remember(t.path)
+      if(renamed){
+        refreshLive(t.view)
+        if(t.mode==='read') fillReader(t)
+        if(sidebar.root && key(t.path).startsWith(key(sidebar.root)+'\\')) sidebar.load(sidebar.root,false).catch(fail)
+      }
+      refreshTabs()
+      return !t.dirty
+    }
+  }
+  try {
+    t.saving=operation()
+    status()
+    return await t.saving
+  } finally {t.saving=null;status()}
+}
+async function permitClose(t) {
+  if(t.saving) await t.saving
+  if(!t.dirty) return true
+  switchTo(t)
+  const choice=await ask('保存对「'+t.name+'」的更改？','选择不保存会丢弃这份文档尚未保存的更改。',[['cancel','取消'],['discard','不保存'],['save','保存',true]])
+  if (choice==='save') return save(t)
+  return choice==='discard'
+}
+async function closeTab(t){
+  if(!t || quitting || !await permitClose(t)) return
+  const idx=tabs.indexOf(t)
+  discard(t)
+  if(!tabs.length) addTab()
+  else if(!current) switchTo(tabs[Math.min(idx,tabs.length-1)])
+  else refreshTabs()
+}
+async function quit(){
+  if(quitting) return
+  if($('dialog').open){send('cancelClose');return}
+  quitting=true
+  let exit=false
+  try{
+    for(const t of [...tabs]) if(!await permitClose(t)) return
+    for(const t of tabs) clearTimeout(t.draftTimer)
+    await Promise.all(tabs.map(t=>clearDraft(t.id))).catch(fail)
+    exit=true
+    send('close')
+  } finally {
+    if(!exit){quitting=false;send('cancelClose')}
+  }
+}
+async function inspect(){
+  const t=current
+  if(!t?.path || t.saving || quitting || booting) return
+  const stamp=await call('stamp',{path:t.path})
+  if(!stamp || !tabs.includes(t) || t.saving) return
+  t.changed=stamp!==t.stamp && stamp!==t.dismissed?stamp:''
+  if(current===t) status()
+}
+
+async function follow(t,href){
+  if(!href) return
+  const hash=href.indexOf('#')
+  let anchor=''
+  if(hash>=0) {
+    try {anchor=decodeURIComponent(href.slice(hash+1))} catch{ anchor=href.slice(hash+1) }
+  }
+  let target=t
+  if(hash!==0) {
+    const path=await call('follow',{path:t.path,target:href})
+    if(!path) return
+    target=await openPath(path)
+  }
+  if(!anchor) return
+  const el=Array.from(target.reader.querySelectorAll('[id]')).find(n=>n.id===anchor)
+  if(el){el.scrollIntoView({block:'start'});return}
+  const found=target.headings.find(h=>h.id===anchor || h.text===anchor)
+  if(found) goLine(found.line)
+}
+function dataURL(blob) {
+  return new Promise((resolve,reject)=>{
+    const fr=new FileReader()
+    fr.onload=()=>resolve(fr.result)
+    fr.onerror=()=>reject(fr.error)
+    fr.readAsDataURL(blob)
+  })
+}
+const cleanLabel=s=>s.replace(/[[\]\\\n]/g,' ')
+const cleanUrl=s=>s.replaceAll(' ','%20').replaceAll('(','%28').replaceAll(')','%29').replace(/[\n\r]/g,'')
+async function pasteImage(t,file){
+  if(!t.path){
+    const choice=await ask('保存笔记后插入截图','截图会存入笔记旁边的同名 .assets 文件夹，文档中只保留相对路径。',[['cancel','取消'],['save','先保存',true]])
+    if(!choice || !await save(t)) return
+  }
+  if(file.size>16*1024*1024) throw new Error('截图超过 16 MB。')
+  const encoded=await dataURL(file)
+  const url=await call('pasteImage',{path:t.path,text:encoded.split(',')[1]})
+  if(tabs.includes(t)) insert(t.view,'![截图]('+cleanUrl(url)+')')
+}
+async function linkDialog(t){
+  const value=selected(t.view)
+  const input=await modal('插入链接',
+    '<label>文字<input type="text" name="label" value="'+escape(value)+'" placeholder="链接标题"></label>'+
+    '<label>地址<input type="text" name="href" placeholder="https:// 或相对路径"></label>',
+    [['cancel','取消'],['ok','插入',true]],value?'[name=href]':'[name=label]')
+  if(input?.href) insert(t.view,'['+cleanLabel(input.label||input.href)+']('+cleanUrl(input.href.trim())+')')
+}
+async function printOrExport(t,print){
+  const node=$('printing')
+  node.innerHTML=render(t.view.state.doc.toString(),t.path).html
+  if(print){
+    await Promise.all(Array.from(node.images||node.querySelectorAll('img'),img=>img.decode().catch(()=>null)))
+    await document.fonts.ready
+    await call('print')
+    return
+  }
+  let missing=0
+  for(const img of node.querySelectorAll('img')) {
+    if(!img.src.startsWith('data:')){
+      try {
+        const response=await fetch(img.src)
+        if(!response.ok) throw Error()
+        img.src=await dataURL(await response.blob())
+      } catch {
+        missing++
+        img.replaceWith(document.createTextNode('['+(img.alt||'未找到本地图片')+']'))
+      }
+    }
+  }
+  const css=await call('styles')
+  const name=t.name.replace(/\.[^.]+$/,'')
+  const text=exportPage(name,node.innerHTML,css)
+  if(text.length>36*1024*1024) throw new Error('嵌入图片后文件较大，请减少图片后再次导出。')
+  const path=await call('export',{name:name+'.html',path:t.path,text})
+  node.replaceChildren()
+  if(path) say('已导出 '+leaf(path)+(missing?'，有 '+missing+' 张本地图片无法读取。':''))
+}
+async function settings(){
+  const option=(key,label,options)=>'<label>'+label+'<select name="'+key+'">'+options.map(([id,title])=>'<option value="'+id+'"'+(prefs[key]===id?' selected':'')+'>'+title+'</option>').join('')+'</select></label>'
+  const result=await modal('偏好设置',
+    option('theme','外观',[['light','浅色'],['dark','深色'],['system','跟随系统']])+
+    option('font','正文字体',[['sans','无衬线 · 微软雅黑'],['serif','衬线 · 宋体'],['mono','等宽 · Consolas']])+
+    option('width','正文宽度',[[680,'紧凑'],[810,'标准'],[990,'宽松'],[5000,'适应窗口']])+
+    option('line','行距',[[1.6,'紧凑'],[1.85,'标准'],[2.1,'宽松']])+
+    '<p class="setting-info">文件与恢复草稿均保留在本机。网络图片默认不加载。</p>',
+    [['cancel','取消'],['apply','应用',true]])
+  if(!result) return
+  Object.assign(prefs,{theme:result.theme,font:result.font,width:+result.width,line:+result.line})
+  applyPrefs()
+}
+async function about(){
+  const choice=await modal('MDViewer 1.0',
+    '<p>适用于 Windows 的本地 Markdown 编辑器。</p><p>点击文字即可编辑。按 Ctrl + / 查看源码，按 Ctrl + Shift + V 切换到阅读视图。</p>',
+    [['licenses','第三方许可'],['guide','打开示例笔记'],['cancel','关闭',true]])
+  if(choice?.action==='licenses') await modal('第三方许可','<pre>'+escape(await call('licenses'))+'</pre>',[['cancel','关闭',true]])
+  if(choice?.action==='guide'){
+    await sidebar.load(examples)
+    await openPath(fileId(examples,'开始使用.md'))
+  }
+}
+function more(anchor){
+  popup(anchor,[
+    ['new','新建文档','FilePlus2','Ctrl+N'],['open','打开文档…','FolderOpen','Ctrl+O'],['folder','打开文件夹…','FolderPlus','Ctrl+Shift+O'],
+    null,['save','保存','Save','Ctrl+S'],['saveAs','另存为…','FilePenLine','Ctrl+Shift+S'],
+    ['export','导出 HTML…','FileOutput'],['print','打印 / 导出 PDF…','Printer','Ctrl+P'],
+    ['reveal','在文件夹中显示','FolderSearch','',!current.path],
+    null,['search','查找与替换','Search','Ctrl+F'],['focus','专注模式','Maximize','F11'],['settings','偏好设置','Settings2'],
+    null,['help','快捷键','Keyboard','F1'],['about','关于 MDViewer','Info']
+  ],run)
+}
+function formatMenu(anchor){
+  const hidden=formats.filter(x=>Array.isArray(x) && x[0]!=='format-menu' && !doButton(x[0]).offsetWidth)
+  popup(anchor,[...hidden.map(x=>x.slice(0,4)),...(hidden.length?[null]:[]),
+    ['inline','行内代码','Code','Ctrl+E'],['math','行内公式','Radical'],['equation','公式块','Radical'],['rule','分隔线','SeparatorHorizontal']
+  ],id=>perform(id,anchor))
+}
+function setZoom(delta){
+  prefs.zoom=delta?Math.min(200,Math.max(70,prefs.zoom+delta)):100
+  applyPrefs()
+}
+async function perform(id,anchor=doButton(id)){
+  const t=current,v=t?.view
+  if(booting || !t || quitting || $('dialog').open) return
+  switch(id){
+    case 'new': addTab();break
+    case 'open': await openSet(await call('chooseFiles',{folder:sidebar.root===examples?'':sidebar.root}));break
+    case 'folder': {
+      const path=await call('chooseFolder')
+      if(!path) break
+      await sidebar.load(path)
+      document.body.classList.remove('hide-side')
+      if(!narrow.matches) {prefs.side=true;put('settings',prefs)}
+      break
+    }
+    case 'save': case 'saveAs': await save(t,id==='saveAs');break
+    case 'close': await closeTab(t);break
+    case 'reload': await reload(t);break
+    case 'hide-change': t.dismissed=t.changed;t.changed='';status();break
+    case 'edit':case 'source':case 'read': setMode(t,id);break
+    case 'search': case 'replace':
+      if(t.mode==='read') setMode(t,'edit')
+      searchFor(v,id==='replace')
+      break
+    case 'side':
+      document.body.classList.toggle('hide-side')
+      if(!narrow.matches) {prefs.side=!document.body.classList.contains('hide-side');put('settings',prefs)}
+      break
+    case 'files':case 'outline': sidebar.show(id);break
+    case 'tree': sidebar.toggle();break
+    case 'reload-tree': await sidebar.load(sidebar.root);break
+    case 'focus': document.body.classList.toggle('focus');v.requestMeasure();break
+    case 'theme': prefs.theme=selectedTheme()==='dark'?'light':'dark';applyPrefs();break
+    case 'settings': await settings();break
+    case 'about': await about();break
+    case 'help': await openPath(fileId(examples,'快捷键.md'));break
+    case 'export':case 'print': await printOrExport(t,id==='print');break
+    case 'reveal': if(t.path) await call('reveal',{path:t.path}); break
+    case 'copy-path': if(t.path){await call('clipboard',{text:t.path});say('已复制路径')}break
+    case 'smaller':case 'larger':case 'reset':setZoom(id==='reset'?0:id==='larger'?10:-10);break
+    case 'more':more(anchor);break
+    case 'encoding':case 'eol': {
+      const options=id==='eol'?['CRLF','LF','CR']:['UTF-8','UTF-8 BOM','UTF-16 LE','UTF-16 BE','GB18030']
+      popup(anchor,options.map(o=>[o,o,t[id]===o?'Check':'']),option=>{
+        t[id]=option;modified(t)
+        if(t.dirty) say('下次保存将使用 '+option)
+      })
+      break
+    }
+    case 'heading':popup(anchor,Array.from({length:7},(_,i)=>['h'+i,i?'标题 '+i:'正文',i?':H'+i:'AlignJustify','Ctrl+'+i]),run);break
+    case 'format-menu':formatMenu(anchor);break
+    case 'table':tablePicker(anchor,(rows,cols)=>newTable(t,rows,cols).catch(fail));break
+    case 'link':if(t.mode!=='read') await linkDialog(t);break
+    case 'image': {
+      const data=await call('pickImage',{path:t.path})
+      if(data) insert(v,'!['+cleanLabel(data.name)+']('+cleanUrl(data.url)+')')
+      break
+    }
+    default: if (t.mode!=='read') format(v,id)
+  }
+}
+
+function handleKeys(e){
+  if(e.isComposing || e.altKey || !current || $('dialog').open) return
+  const key=e.key.toLowerCase()
+  if(key==='escape'){
+    if(!$('menu').hidden){e.preventDefault();hideMenu();return}
+    if(current.view.dom.querySelector('.cm-search')) {closeSearchPanel(current.view);current.view.focus();return}
+    if(document.body.classList.contains('focus')) run('focus')
+    return
+  }
+  let id=''
+  if(key==='f11') id='focus'
+  if(key==='f1') id='help'
+  if(current.mode==='read' && (e.ctrlKey || e.metaKey) && key==='a'){
+    e.preventDefault()
+    window.getSelection().selectAllChildren(current.reader.firstChild)
+    return
+  }
+  if(e.ctrlKey || e.metaKey){
+    if(key==='tab'){
+      e.preventDefault()
+      switchTo(tabs[(tabs.indexOf(current)+(e.shiftKey?-1:1)+tabs.length)%tabs.length],true)
+      return
+    }
+    const normal={o:'open',n:'new',s:'save',p:'print',w:'close',f:'search',h:'replace',e:'inline',b:'bold',i:'italic',k:'link',
+      '/':current.mode==='source'?'edit':'source','-':'smaller','=':'larger','+':'larger'}
+    const shifted={s:'saveAs',o:'folder',v:current.mode==='read'?'edit':'read',l:'side','+':'larger'}
+    id=(e.shiftKey?shifted:normal)[key]
+    if(!e.shiftKey && /^[0-6]$/.test(key)) id='h'+key
+    if(e.target.matches('input,select,textarea') && !['save','search','replace','open'].includes(id)) return
+  }
+  if(id){ e.preventDefault();e.stopPropagation(); hideMenu();run(id) }
+}
+async function newTable(t,rows,cols){
+  const result=await gridDialog(startGrid(rows,cols))
+  if(!result || !tabs.includes(t)) return
+  insertBlock(t.view,result.text+'\n\n')
+}
+function contextMenu(e) {
+  const t=current
+  if(!t || !e.target.closest('.cm-content,.reader')) return
+  e.preventDefault()
+  const view=t.view, reader=t.mode==='read'
+  const text=reader?window.getSelection().toString():selected(view)
+  const sel=view.state.selection.main
+  const copy=['copy','复制','ClipboardCopy','Ctrl+C',!text]
+  const items=reader?[copy,['select-all','全选','AlignJustify','Ctrl+A'],null,['edit','返回编辑','PenLine'],['print','打印 / 导出 PDF…','Printer','Ctrl+P']]:
+    [['undo','撤销','Undo2','Ctrl+Z',!undoDepth(view.state)],['redo','重做','Redo2','Ctrl+Y',!redoDepth(view.state)],null,
+    ['cut','剪切','Scissors','Ctrl+X',!text],copy,['paste','粘贴','ClipboardPaste','Ctrl+V'],['select-all','全选','AlignJustify','Ctrl+A'],null,
+    ['link','插入链接','Link','Ctrl+K'],['image','插入图片','Image'],['search','查找与替换','Search','Ctrl+F']]
+  popup({top:e.clientY,left:e.clientX,bottom:e.clientY},items,async id=>{
+    if(t!==current) return
+    if(id==='copy' || id==='cut'){
+      await call('clipboard',{text})
+      if(id==='cut' && tabs.includes(t) && sel.eq(view.state.selection.main) && selected(view)===text) insert(view,'')
+    } else if(id==='paste'){
+      const payload=await call('paste')
+      if(!tabs.includes(t)) return
+      if(payload?.image){
+        const buffer=Uint8Array.from(atob(payload.image),ch=>ch.charCodeAt(0))
+        await pasteImage(t,new Blob([buffer],{type:'image/png'}))
+      } else if(payload?.text) insert(view,payload.text.replace(/\r\n?/g,'\n'))
+      else say('剪贴板中没有可粘贴的文字或图片。')
+    } else if(id==='select-all'){
+      if(reader) window.getSelection().selectAllChildren(t.reader.firstChild)
+      else {view.dispatch({selection:{anchor:0,head:view.state.doc.length}});view.focus()}
+    } else run(id)
+  })
+}
+function events(){
+  $('stage').addEventListener('contextmenu',contextMenu)
+  $('stage').addEventListener('edit-table',e=>{
+    const t=current, {view,from,to,r,c}=e.detail
+    if(!t || t.view!==view) return
+    const original=view.state.doc.sliceString(from,to)
+    const grid=parseGrid(original)
+    if(!grid) return
+    e.preventDefault()
+    gridDialog(grid,r,c).then(result=>{
+      if(!result?.changed || !tabs.includes(t)) return
+      if(view.state.doc.sliceString(from,to)!==original) return say('表格已变化，请重新编辑。',true)
+      view.dispatch({changes:{from,to,insert:result.text},userEvent:'input.table'})
+    }).catch(fail)
+  })
+  $('tabs').onwheel=e=>{if(!e.ctrlKey){$('tabs').scrollLeft+=e.deltaY;e.preventDefault()}}
+  document.addEventListener('mousedown',e=>{
+    if(e.target.closest('#toolbar button,#menu button')) e.preventDefault()
+    if(narrow.matches && !e.target.closest('#side,#show-side')) document.body.classList.add('hide-side')
+  })
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('button[data-do]')
+    if(b && !b.disabled) run(b.dataset.do)
+  })
+  document.addEventListener('keydown',handleKeys,true)
+  document.addEventListener('wheel',e=>{
+    if(e.ctrlKey){e.preventDefault();setZoom(e.deltaY<0?10:-10)}
+  },{passive:false})
+  const grip=$('resize')
+  grip.onpointerdown=e=>{
+    grip.setPointerCapture(e.pointerId)
+    document.body.classList.add('sizing')
+    grip.onpointermove=e=>{
+      prefs.sideWidth=Math.round(Math.min(420,innerWidth*.4,Math.max(196,e.clientX)))
+      style.setProperty('--side-width',prefs.sideWidth+'px')
+    }
+  }
+  grip.onlostpointercapture=()=>{document.body.classList.remove('sizing');grip.onpointermove=null;put('settings',prefs)}
+  document.addEventListener('dragover',e=>{
+    if(!e.dataTransfer.types.includes('Files')) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect='copy'
+    $('drop').hidden=false
+  },true)
+  document.addEventListener('dragleave',e=>{if(!e.relatedTarget)$('drop').hidden=true})
+  document.addEventListener('drop',e=>{
+    $('drop').hidden=true
+    if(!e.dataTransfer.types.includes('Files')) return
+    e.preventDefault();e.stopPropagation()
+    call('drop',{},Array.from(e.dataTransfer.files)).then(data=>{
+      if(!data.folder && !data.paths.length) say('请拖入 Markdown 文件或文件夹。')
+      return openSet(data)
+    }).catch(fail)
+  },true)
+  window.addEventListener('native',e=>{
+    if(e.detail==='requestClose') quit().catch(fail)
+    if(e.detail==='activate') inspect().catch(fail)
+  })
+  match.addEventListener('change',applyPrefs)
+  narrow.addEventListener('change',applyPrefs)
+}
+async function start(){
+  hydrate();buildTools();applyPrefs()
+  sidebar=new Sidebar(openPath,run)
+  events()
+  const data=await call('init')
+  examples=data.examples
+  const folder=data.folder || get('folder',examples)
+  try{await sidebar.load(folder)}catch{await sidebar.load(examples).catch(fail)}
+  const lost=await recover().catch(()=>{say('恢复草稿不可用，请手动保存文档。',true);return []})
+  let restored=0
+  for(const draft of lost){
+    let disk=null
+    if(draft.path) disk=await call('read',{path:draft.path}).catch(()=>null)
+    if(disk && disk.text===draft.text && disk.eol===draft.eol && disk.encoding===draft.encoding){
+      await clearDraft(draft.id);continue
+    }
+    if(!disk || tabs.some(t=>key(t.path)===key(draft.path))){
+      draft.path=''
+      draft.stamp=''
+      draft.name='恢复 - '+draft.name
+    }
+    const t=addTab(draft,true)
+    if(disk && disk.stamp!==t.stamp) t.changed=disk.stamp
+    restored++
+  }
+  if(restored) say('已恢复 '+restored+' 份未保存的草稿。')
+  await openSet({paths:data.paths})
+  if(!current){
+    const path=sidebar.recent[0]
+    if(path && !data.folder) await openPath(path).catch(()=>null)
+    if(!current && !data.folder && sidebar.root===examples) await openPath(fileId(examples,'开始使用.md')).catch(()=>null)
+    if(!current) addTab()
+  }
+  booting=false
+  document.body.dataset.ready='true'
+  if(__VERIFY__) window.testApp={get tab(){return current},tabs,openPath,run,save,closeTab,inspect,call,sidebar,addTab,switchTo}
+}
+start().catch(e=>{fail(e);console.error(e)})

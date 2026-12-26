@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src data:; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link href="/icon.svg" rel="icon">
+  <link href="/math.css" rel="stylesheet">
+  <link href="/article.css" rel="stylesheet">
+  <link href="/style.css" rel="stylesheet">
+  <title>MDViewer</title>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <div id="layout">
+    <aside id="side" aria-label="文档侧栏">
+      <div class="brand">
+        <img src="/icon.svg" alt=""><strong>MDViewer</strong>
+        <button class="ico end" data-do="side" data-icon="PanelLeftClose" title="收起侧栏  Ctrl+Shift+L"></button>
+      </div>
+      <div class="file-actions">
+        <button class="primary" data-do="new" data-icon="Plus" title="新建文档  Ctrl+N">新建</button>
+        <button data-do="open" data-icon="FolderOpen" title="打开文档  Ctrl+O">打开</button>
+      </div>
+      <div id="sections">
+        <button data-do="files" data-icon="Files">文件</button>
+        <button data-do="outline" data-icon="ListTree">大纲</button>
+      </div>
+      <div class="scope" id="files">
+        <div class="tree-head">
+          <button id="root-name" data-do="tree"></button>
+          <button class="ico slim" data-do="reload-tree" data-icon="RefreshCw" title="刷新文件夹"></button>
+          <button class="ico slim" data-do="folder" data-icon="FolderOpen" title="打开其他文件夹  Ctrl+Shift+O"></button>
+        </div>
+        <div id="tree" role="tree" aria-label="文件夹内容"></div>
+        <div id="recent"></div>
+      </div>
+      <div class="scope" id="outline" hidden></div>
+      <div class="side-end">
+        <button data-do="folder" data-icon="FolderPlus" title="Ctrl+Shift+O">打开文件夹</button>
+        <div class="settings-row">
+          <button data-do="settings" data-icon="Settings2">设置</button>
+          <button class="ico end" data-do="theme" data-icon="Moon" title="切换深色模式"></button>
+        </div>
+      </div>
+      <div id="resize" role="separator" aria-label="调整侧栏宽度"></div>
+    </aside>
+    <main id="workspace">
+      <header>
+        <div id="tabbar">
+          <button id="show-side" class="ico" data-do="side" data-icon="PanelLeftOpen" title="显示侧栏  Ctrl+Shift+L"></button>
+          <div id="tabs" role="tablist" aria-label="已打开文档"></div>
+          <button class="ico add-tab" title="新建标签页  Ctrl+N" data-do="new" data-icon="Plus"></button>
+          <div class="end actions">
+            <button class="ico" data-do="save" data-icon="Save" title="保存  Ctrl+S"></button>
+            <button class="ico" data-do="search" data-icon="Search" title="查找与替换  Ctrl+F"></button>
+            <button class="ico" data-do="focus" data-icon="Maximize" title="专注模式  F11"></button>
+            <button class="ico" data-do="more" data-icon="Ellipsis" title="更多操作"></button>
+          </div>
+        </div>
+        <div id="toolbar">
+          <div id="formats" role="toolbar" aria-label="格式工具栏"></div>
+          <div id="read-tools" hidden>
+            <button class="ico" data-do="search" data-icon="Search" title="在编辑区查找"></button>
+            <button class="ico" data-do="print" data-icon="Printer" title="打印或另存为 PDF"></button>
+            <button class="ico" data-do="export" data-icon="FileOutput" title="导出 HTML"></button>
+          </div>
+          <div id="modes" class="end">
+            <button data-do="edit" data-icon="PenLine" title="即时编辑">编辑</button>
+            <button data-do="source" data-icon="CodeXml" title="显示 Markdown 源码  Ctrl+/">源码</button>
+            <button data-do="read" data-icon="BookOpen" title="阅读模式  Ctrl+Shift+V">阅读</button>
+          </div>
+        </div>
+        <div id="changed" hidden>
+          <span id="change-text"></span>
+          <button data-do="reload">重新加载</button>
+          <button data-do="saveAs">另存为</button>
+          <button class="ico slim" data-do="hide-change" data-icon="X" title="保留编辑内容"></button>
+        </div>
+      </header>
+      <div id="stage"></div>
+      <footer id="status">
+        <button data-do="save" id="saved"></button>
+        <div class="end">
+          <span id="cursor"></span>
+          <span id="words"></span>
+          <button id="encoding" data-do="encoding"></button>
+          <button id="eol" data-do="eol"></button>
+          <span class="sep"></span>
+          <button data-do="smaller" class="ico slim" data-icon="Minus" title="缩小  Ctrl+-"></button>
+          <button data-do="reset" id="zoom" title="还原缩放"></button>
+          <button data-do="larger" class="ico slim" data-icon="Plus" title="放大  Ctrl++"></button>
+        </div>
+      </footer>
+      <button id="exit-focus" class="ico" data-do="focus" data-icon="Minimize" title="退出专注模式  F11"></button>
+    </main>
+  </div>
+  <div id="menu" role="menu" hidden></div>
+  <dialog id="dialog"></dialog>
+  <div id="toast" role="status" hidden></div>
+  <div id="drop" hidden>松开以打开 Markdown 文档或文件夹</div>
+  <article id="printing" class="article"></article>
+</body>
+</html>
