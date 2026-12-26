@@ -1,6 +1,6 @@
 {
   "name": "mdviewer-desktop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "MDViewer · 本地 Markdown 编辑器",
   "type": "module",
@@ -34,7 +34,8 @@
     "katex": "0.19.2",
     "lucide": "0.544.0",
     "markdown-it": "14.4.0",
-    "markdown-it-footnote": "4.1.0"
+    "markdown-it-footnote": "4.1.0",
+    "mermaid": "13.0.0"
   },
   "overrides": {
     "@vscode/markdown-it-katex": {

@@ -72,3 +72,14 @@ body.export {margin:auto; color:var(--ink); background:var(--paper); padding:40p
   .article img {max-height:85vh}
   body.export {padding:0}
 }
+
+.diagram {position:relative;display:flex;align-items:center;justify-content:center;min-height:4.25em;margin:1em 0;padding:1em;border:1px solid var(--line);border-radius:9px;background:var(--paper);overflow:auto;line-height:1.4}
+.diagram[data-state=loading] {font:13px/1.6 var(--writing);color:var(--muted)}
+.diagram img, .article .diagram img {display:block;max-width:100%;height:auto;border-radius:0}
+.diagram-error {width:100%;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.92em;color:var(--muted)}
+.diagram-error strong,.article .diagram-error strong {display:block;color:var(--code);margin-bottom:.4em}
+.diagram-error pre,.article .diagram-error pre {margin:1em 0 0;padding:1em;background:var(--chip);color:var(--ink);font:14px/1.55 var(--mono);border-radius:5px;white-space:pre-wrap;overflow-wrap:anywhere}
+@media print {
+  .diagram {break-inside:avoid;overflow:visible;border-color:#e5e8e7;padding:.5em}
+  .article .diagram img {max-height:83vh}
+}

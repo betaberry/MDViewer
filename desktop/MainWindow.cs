@@ -40,7 +40,7 @@ namespace MDViewer {
         public int ExitCode;
         static readonly Dictionary<string,string> Mimes = new Dictionary<string,string> {
             {"index.html","text/html; charset=utf-8"}, {"app.js","text/javascript; charset=utf-8"},
-            {"style.css","text/css; charset=utf-8"}, {"article.css","text/css; charset=utf-8"},
+            {"mermaid-worker.js","text/javascript; charset=utf-8"}, {"style.css","text/css; charset=utf-8"}, {"article.css","text/css; charset=utf-8"},
             {"math.css","text/css; charset=utf-8"}, {"icon.svg","image/svg+xml"}
         };
         public MainWindow(string[] args) {
@@ -123,6 +123,7 @@ namespace MDViewer {
                     string route=url.Substring(Origin.Length);
                     if (Mimes.ContainsKey(route)) {
                         mime=Mimes[route];
+                        if (route=="mermaid-worker.js") headers+="Content-Security-Policy: default-src 'none'\r\n";
                         if (!assets.TryGetValue(route,out data)) assets[route]=data=Program.Resource(route);
                     } else if (route.StartsWith("image?") && (e.ResourceContext==CoreWebView2WebResourceContext.Image || e.ResourceContext==CoreWebView2WebResourceContext.Fetch || e.ResourceContext==CoreWebView2WebResourceContext.XmlHttpRequest)) {
                         var parts=route.Substring(6).Split('&');
@@ -177,10 +178,17 @@ namespace MDViewer {
 
         static void InstallExamples() {
             var dir=Path.Combine(Program.Storage,"示例笔记");
-            if (Directory.Exists(dir)) return;
+            bool existing=Directory.Exists(dir);
             Directory.CreateDirectory(dir);
-            var names=new[]{"开始使用.md","Markdown 速查.md","快捷键.md","山岚.png"};
-            for(int i=0;i<names.Length;i++) Files.Write(Path.Combine(dir,names[i]),Program.Resource("example"+i),"missing");
+            var names=new[]{"开始使用.md","Markdown 速查.md","快捷键.md","山岚.png","Mermaid 图表.md"};
+            // Upgrade older installations without overwriting user-edited examples.
+            string marker=Path.Combine(Program.Storage,"examples-v2");
+            if (existing && File.Exists(marker)) return;
+            for(int i=existing?4:0;i<names.Length;i++){
+                string target=Path.Combine(dir,names[i]);
+                if (!File.Exists(target)) Files.Write(target,Program.Resource("example"+i),"missing");
+            }
+            Files.Write(marker,new byte[0],"missing");
         }
         object Paths(IEnumerable<string> paths) {
             var docs=new List<string>();

@@ -38,6 +38,7 @@ md.renderer.rules.image = (tokens,i,opts,env,renderer) => {
 }
 md.renderer.rules.fence = (tokens,i) => {
   const token=tokens[i], lang=token.info.trim().split(/\s+/)[0]
+  if(lang.toLowerCase()==='mermaid') return '<pre class="mermaid-source" data-line="'+(token.map[0]+1)+'"><code>'+escape(token.content)+'</code></pre>\n'
   if(lang==='math') return '<div class="katex-block">'+formula(token.content,true)+'</div>'
   let code = escape(token.content)
   if (token.content.length<180000 && lang && hljs.getLanguage(lang)) {

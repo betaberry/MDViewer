@@ -61,12 +61,24 @@ namespace MDViewer {
       await Task.Delay(300);
       using(var file=File.Create(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"desktop.png")))
          await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,file);
+      await core.ExecuteScriptAsync("document.querySelector('[title$=\\\"Mermaid 图表.md\\\"]').click()");
+      await WaitFor("testApp.tab.name==='Mermaid 图表.md' && document.querySelector('.doc:not([hidden]) .md-diagram img')?.naturalWidth>0","Mermaid preview works in editor");
+      await core.ExecuteScriptAsync("testApp.run('read')");
+      await WaitFor("document.querySelectorAll('.reader .diagram[data-state=ready] img').length===5","All five diagram types rendered on Windows");
+      await Task.Delay(180);
+      using(var file=File.Create(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"desktop-mermaid.png")))
+         await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,file);
+      await core.ExecuteScriptAsync("testApp.run('close')");
+      await WaitFor("testApp.tab.name==='开始使用.md'","Diagram preview left original tab intact");
       await core.ExecuteScriptAsync("testApp.run('read')");
       await WaitFor("document.querySelector('.reader img')?.naturalWidth>1000","Reading view and percent-encoded image");
-      await core.ExecuteScriptAsync("testApp.run('edit');testApp.tab.view.dispatch({changes:{from:testApp.tab.view.state.doc.length,insert:'\\n\\n$E = mc^2$\\n'}});testApp.run('export').then(()=>window.exportDone=true)");
+      await core.ExecuteScriptAsync("testApp.run('edit');testApp.tab.view.dispatch({changes:{from:testApp.tab.view.state.doc.length,insert:'\\n\\n$E = mc^2$\\n\\n~~~mermaid\\nflowchart LR\\n  A[笔记] --> B[保存]\\n~~~\\n'}});testApp.run('export').then(()=>window.exportDone=true)");
       await WaitFor("window.exportDone","Offline HTML export completed");
       var exported=File.ReadAllText(Path.Combine(Program.Storage,"export.html"));
       SelfTest.Expect(exported.Contains("data:image/png;base64,") && exported.Contains("data:font/woff2;base64,") && exported.Contains("class=\"katex\"") && !exported.Contains("src=\"/image?"),"Offline HTML embeds local image, formula and fonts");
+      SelfTest.Expect(exported.Contains("data:image/svg+xml;base64,") && !exported.Contains("mermaid-worker.js"),"Mermaid chart exported as static SVG");
+      await core.ExecuteScriptAsync("testApp.run('read')");
+      await WaitFor("document.querySelector('.reader .diagram img')?.naturalWidth>0","Worker rendered a diagram inside WebView2");
       await core.ExecuteScriptAsync("testApp.run('source')");
       await WaitFor("document.querySelector('.cm-editor.source') && testApp.tab.view.state.doc.toString().startsWith('# ')","Source mode preserves original");
       await core.ExecuteScriptAsync("testApp.run('edit');let v=testApp.tab.view;v.dispatch({changes:{from:v.state.doc.length,insert:'中文桌面验证\\n'}})");

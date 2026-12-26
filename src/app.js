@@ -2,6 +2,7 @@ import {EditorView} from '@codemirror/view'
 import {call, send, get, put} from './bridge.js'
 import {recover, snapshot, clearDraft} from './recovery.js'
 import {icon, hydrate} from './icons.js'
+import {drawAll,refreshDiagrams} from './diagrams.js'
 import {render, outline, escape, countWords, leaf, key, fileId, exportPage} from './markdown.js'
 import {parseGrid,startGrid} from './table.js'
 import {gridDialog} from './grid.js'
@@ -26,7 +27,9 @@ const fonts={
 function applyPrefs(){
   put('settings',prefs)
   const theme=selectedTheme()
+  const changedTheme=document.documentElement.dataset.theme!==theme
   document.documentElement.dataset.theme=theme
+  if(changedTheme) refreshDiagrams($('stage'))
   doButton('theme').innerHTML=icon(theme==='dark'?'Sun':'Moon')
   doButton('theme').title=theme==='dark'?'切换浅色模式':'切换深色模式'
   style.setProperty('--size',16*prefs.zoom/100+'px')
@@ -164,6 +167,7 @@ function fillReader(t){
   const article=document.createElement('article')
   article.className='article'
   article.innerHTML=result.html
+  drawAll(article).catch(fail)
   for(const code of article.querySelectorAll('pre > code')){
     const button=document.createElement('button')
     button.className='copy-code'
@@ -451,8 +455,9 @@ async function linkDialog(t){
   if(input?.href) insert(t.view,'['+cleanLabel(input.label||input.href)+']('+cleanUrl(input.href.trim())+')')
 }
 async function printOrExport(t,print){
-  const node=$('printing')
+  const node=print?$('printing'):document.createElement('article')
   node.innerHTML=render(t.view.state.doc.toString(),t.path).html
+  await drawAll(node,true)
   if(print){
     await Promise.all(Array.from(node.images||node.querySelectorAll('img'),img=>img.decode().catch(()=>null)))
     await document.fonts.ready
@@ -494,7 +499,7 @@ async function settings(){
   applyPrefs()
 }
 async function about(){
-  const choice=await modal('MDViewer 1.0',
+  const choice=await modal('MDViewer 1.1',
     '<p>适用于 Windows 的本地 Markdown 编辑器。</p><p>点击文字即可编辑。按 Ctrl + / 查看源码，按 Ctrl + Shift + V 切换到阅读视图。</p>',
     [['licenses','第三方许可'],['guide','打开示例笔记'],['cancel','关闭',true]])
   if(choice?.action==='licenses') await modal('第三方许可','<pre>'+escape(await call('licenses'))+'</pre>',[['cancel','关闭',true]])
@@ -516,7 +521,7 @@ function more(anchor){
 function formatMenu(anchor){
   const hidden=formats.filter(x=>Array.isArray(x) && x[0]!=='format-menu' && !doButton(x[0]).offsetWidth)
   popup(anchor,[...hidden.map(x=>x.slice(0,4)),...(hidden.length?[null]:[]),
-    ['inline','行内代码','Code','Ctrl+E'],['math','行内公式','Radical'],['equation','公式块','Radical'],['rule','分隔线','SeparatorHorizontal']
+    ['mermaid','Mermaid 图表','Workflow'],['inline','行内代码','Code','Ctrl+E'],['math','行内公式','Radical'],['equation','公式块','Radical'],['rule','分隔线','SeparatorHorizontal']
   ],id=>perform(id,anchor))
 }
 function setZoom(delta){
@@ -573,6 +578,13 @@ async function perform(id,anchor=doButton(id)){
     }
     case 'heading':popup(anchor,Array.from({length:7},(_,i)=>['h'+i,i?'标题 '+i:'正文',i?':H'+i:'AlignJustify','Ctrl+'+i]),run);break
     case 'format-menu':formatMenu(anchor);break
+    case 'mermaid': {
+      const source=selected(v) || 'flowchart LR\n    A[开始] --> B[编写笔记] --> C[完成]'
+      const fence=String.fromCharCode(96).repeat(Math.max(3,...Array.from(source.matchAll(/^\s*(\x60+)/gm),m=>m[1].length+1)))
+      const block=fence+'mermaid\n'+source+'\n'+fence
+      insertBlock(v,block,block.length+1)
+      break
+    }
     case 'table':tablePicker(anchor,(rows,cols)=>newTable(t,rows,cols).catch(fail));break
     case 'link':if(t.mode!=='read') await linkDialog(t);break
     case 'image': {
@@ -585,11 +597,15 @@ async function perform(id,anchor=doButton(id)){
 }
 
 function handleKeys(e){
-  if(e.isComposing || e.altKey || !current || $('dialog').open) return
+  if(e.isComposing || e.altKey || !current || document.querySelector('dialog[open]')) return
   const key=e.key.toLowerCase()
   if(key==='escape'){
     if(!$('menu').hidden){e.preventDefault();hideMenu();return}
     if(current.view.dom.querySelector('.cm-search')) {closeSearchPanel(current.view);current.view.focus();return}
+    if(e.target.closest('.cm-content') && current.view.dom.querySelector('.md-diagram-editing')) {
+      current.view.contentDOM.blur()
+      return
+    }
     if(document.body.classList.contains('focus')) run('focus')
     return
   }
@@ -678,7 +694,7 @@ function events(){
   })
   document.addEventListener('keydown',handleKeys,true)
   document.addEventListener('wheel',e=>{
-    if(e.ctrlKey){e.preventDefault();setZoom(e.deltaY<0?10:-10)}
+    if(e.ctrlKey && !document.querySelector('dialog[open]')){e.preventDefault();setZoom(e.deltaY<0?10:-10)}
   },{passive:false})
   const grip=$('resize')
   grip.onpointerdown=e=>{

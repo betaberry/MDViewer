@@ -3,14 +3,14 @@ import {
   Save,FilePenLine,Search,Maximize,Minimize,Ellipsis,Printer,FileOutput,PenLine,CodeXml,BookOpen,X,Check,
   Bold,Italic,Strikethrough,Undo2,Redo2,ChevronDown,ChevronRight,List,ListOrdered,ListTodo,TextQuote,
   Link,Image,Table2,SquareCode,Code,Radical,SeparatorHorizontal,Keyboard,Info,FilePlus2,ClipboardCopy,
-  FolderSearch,CircleCheck,AlignJustify,Scissors,ClipboardPaste
+  FolderSearch,CircleCheck,AlignJustify,Scissors,ClipboardPaste,Workflow
 } from 'lucide'
 const icons={
   PanelLeftClose,PanelLeftOpen,Plus,Minus,FolderOpen,FolderPlus,Folder,Files,FileText,ListTree,RefreshCw,Moon,Sun,Settings2,
   Save,FilePenLine,Search,Maximize,Minimize,Ellipsis,Printer,FileOutput,PenLine,CodeXml,BookOpen,X,Check,
   Bold,Italic,Strikethrough,Undo2,Redo2,ChevronDown,ChevronRight,List,ListOrdered,ListTodo,TextQuote,
   Link,Image,Table2,SquareCode,Code,Radical,SeparatorHorizontal,Keyboard,Info,FilePlus2,ClipboardCopy,
-  FolderSearch,CircleCheck,AlignJustify,Scissors,ClipboardPaste
+  FolderSearch,CircleCheck,AlignJustify,Scissors,ClipboardPaste,Workflow
 }
 export function icon(name,size=17){
   const paths=icons[name]

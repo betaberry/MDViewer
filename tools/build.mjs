@@ -54,7 +54,7 @@ function embed(name,bytes) {
 }
 for (const file of native) embed(file,readFileSync(lib+file))
 embed('WebView2Loader.dll',readFileSync('build/webview2/'+loader))
-for (const [i,name] of ['开始使用.md','Markdown 速查.md','快捷键.md','山岚.png'].entries()) embed('example'+i,readFileSync('examples/'+name))
+for (const [i,name] of ['开始使用.md','Markdown 速查.md','快捷键.md','山岚.png','Mermaid 图表.md'].entries()) embed('example'+i,readFileSync('examples/'+name))
 const assets = ['index.html','icon.svg','style.css','article.css']
 for (const file of assets) copyFileSync('src/'+file,web+file)
 // WOFF2 is supported by every targeted WebView2. Inlining keeps exports offline too.
@@ -63,11 +63,11 @@ const katexCss = read(fonts+'katex.min.css').replace(/src:url\(fonts\/([^)]*?\.w
    'src:url(data:font/woff2;base64,'+readFileSync(fonts+'fonts/'+name).toString('base64')+') format("woff2")')
 save(web+'math.css',katexCss)
 const info = await build({
-  entryPoints:['src/app.js'],bundle:true,target:'chrome112',format:'iife',charset:'utf8',
-  minify:true, legalComments:'inline', metafile:true, outfile:web+'app.js',
+  entryPoints:['src/app.js','src/mermaid-worker.js'],bundle:true,target:'chrome112',format:'iife',charset:'utf8',
+  minify:true, legalComments:'inline', metafile:true, outdir:web,
   define:{__VERIFY__:String(verify)}, logLevel:'warning'
 })
-for(const f of [...assets,'math.css','app.js']) embed(f,readFileSync(web+f))
+for(const f of [...assets,'math.css','app.js','mermaid-worker.js']) embed(f,readFileSync(web+f))
 
 const modules = new Set()
 for (const f of Object.keys(info.metafile.inputs)) {
@@ -82,10 +82,11 @@ for (const dir of [...modules].sort()) {
   const lic = readdirSync(dir).find(f=>/^licen[cs]e(\.md|\.txt)?$/i.test(f))
   if (meta.name) notices += '\n\n----- '+meta.name+' '+meta.version+' ('+meta.license+') -----\n'+(lic ? read(path.join(dir,lic)) : (meta.homepage || ''))
 }
+notices+='\n\n'+read('node_modules/mermaid/THIRD_PARTY_NOTICES')
 save('THIRD-PARTY-NOTICES.txt',notices)
 embed('notices.txt',Buffer.from(notices))
 const files = readdirSync('desktop').filter(f=>f.endsWith('.cs')).map(f=>'desktop/'+f)
-const out=verify?'build/Verify.exe':'MDViewer.exe'
+const out=verify?'build/Verify.exe':process.argv.includes('--preview')?'build/MDViewer.exe':'MDViewer.exe'
 const args = ['/nologo','/target:'+(verify?'exe':'winexe'),'/platform:x64','/optimize+','/codepage:65001',
   '/win32manifest:desktop/app.manifest','/win32icon:build/icon.ico','/out:'+out,
   '/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.Web.Extensions.dll','/r:System.IO.Compression.dll',

@@ -71,3 +71,31 @@ test('table editing retains alignment and Markdown, protects literal pipes',()=>
   assert.equal(parseGrid(serializeGrid(fresh)).rows[2][0],'一个 \\| 两个')
   assert.equal(parseGrid('|a|b|\n|--|--|\n|1|2|3|'),null)
 })
+
+test('Mermaid fences stay inert until a view requests a diagram',()=>{
+  const md='### 图表\n\n~~~MerMaid title\nflowchart LR\n  A["</code><img src=x>"] --> B\n~~~\n\n~~~js\nconst mermaid=1\n~~~'
+  const {html,headings}=render(md)
+  assert.equal((html.match(/class="mermaid-source"/g)||[]).length,1)
+  assert.match(html,/mermaid-source" data-line="3"/)
+  assert.match(html,/&lt;\/code&gt;&lt;img src=x&gt;/)
+  assert.doesNotMatch(html,/<img|<script/)
+  assert.match(html,/data-lang="js"/)
+  assert.deepEqual(headings,outline(md))
+})
+
+test('all five included Mermaid examples and the guide snippet render',async()=>{
+  const {createMermaid}=await import('mermaid')
+  const api=createMermaid()
+  api.initialize({startOnLoad:false,securityLevel:'stricter'})
+  for(const [name,count] of [['examples/Mermaid 图表.md',5],['README.md',1]]){
+    const doc=readFileSync(new URL('../'+name,import.meta.url),'utf8').replaceAll('\r\n','\n')
+    const blocks=Array.from(doc.matchAll(/^\x60{3}mermaid\n([\s\S]*?)^\x60{3}$/gm))
+    assert.equal(blocks.length,count,name)
+    for(const [,source] of blocks){
+      const {svg,width,height}=await api.render('example',source)
+      assert.ok(width>0 && height>0)
+      assert.match(svg,/^<svg /)
+      assert.doesNotMatch(svg,/<script|<foreignObject|<iframe/)
+    }
+  }
+})

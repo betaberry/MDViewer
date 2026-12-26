@@ -252,3 +252,14 @@ input {accent-color:var(--accent)}
 .reader .article pre:not(:hover)::before {background:var(--chip)}
 .reader .article pre:hover::before {opacity:0}
 .reader .article pre[data-lang]:not([data-lang=""]) {padding-top:1.8em}
+
+.md-widget.md-diagram {margin:4px 0;cursor:text}
+.reader .diagram img {cursor:zoom-in}
+.diagram-zoom {position:absolute;right:6px;top:6px;width:28px;height:28px;padding:0;background:var(--surface);color:var(--muted);border:1px solid var(--border);opacity:0;transition:opacity .16s}
+.diagram:hover .diagram-zoom,.diagram-zoom:focus-visible {opacity:1}
+.diagram-viewer {width:min(94vw,1480px);height:88vh;max-height:94vh;background:var(--paper);border:1px solid var(--border);padding:0;border-radius:12px;box-shadow:var(--shadow);color:var(--ink)}
+.diagram-viewer::backdrop {background:#101a1bc0}
+.diagram-viewer section {height:50px;border-bottom:1px solid var(--line);font-weight:600;display:flex;align-items:center;gap:4px;padding:0 11px 0 20px}
+.diagram-viewer button {font-size:13px;font-weight:400}
+.diagram-viewer>div {display:flex;height:calc(100% - 50px);padding:20px;overflow:auto}
+.diagram-viewer img {flex:none;margin:auto;display:block;height:auto}

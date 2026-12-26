@@ -2,6 +2,7 @@ import {StateField, StateEffect} from '@codemirror/state'
 import {EditorView, Decoration, WidgetType} from '@codemirror/view'
 import {syntaxTree} from '@codemirror/language'
 import {imageHtml, render, formula} from './markdown.js'
+import {drawDiagram} from './diagrams.js'
 
 class LiveWidget extends WidgetType {
   constructor(kind, html, from, block=false, to=from) {
@@ -12,7 +13,8 @@ class LiveWidget extends WidgetType {
   toDOM(view) {
     const box=document.createElement(this.block?'div':'span')
     box.className='md-widget md-'+this.kind
-    box.innerHTML=this.html
+    if(this.kind==='diagram') drawDiagram(box,this.html,{view})
+    else box.innerHTML=this.html
     if (this.kind==='check') {
       box.setAttribute('role','checkbox')
       box.setAttribute('aria-checked', String(!!this.html))
@@ -26,7 +28,7 @@ class LiveWidget extends WidgetType {
         const value=view.state.doc.sliceString(pos+1,pos+2)
         if (/[ xX]/.test(value)) view.dispatch({changes:{from:pos+1,to:pos+2,insert:value===' '?'x':' '},userEvent:'input.task'})
       } else {
-        let anchor=pos
+        let anchor=this.kind==='diagram'?view.state.doc.line(view.state.doc.lineAt(pos).number+1).from:pos
         if(this.kind==='table'){
           const cell=e.target.closest('td,th')
           if(cell){
@@ -201,6 +203,17 @@ export function livePreview(getPath) {
         case 'CodeBlock':
         case 'FencedCode': {
           const start=doc.lineAt(from).number,end=doc.lineAt(to).number
+          if(name==='FencedCode' && end>start){
+            const info=n.node.getChild('CodeInfo')
+            if(info && /^mermaid(?:\s|$)/i.test(data(info.from,info.to).trim()) && n.node.getChildren('CodeMark').length===2){
+              if(!active){
+                const body=n.node.getChildren('CodeText').map(node=>data(node.from,node.to)).join('')
+                widget(from,to,'diagram',body,true)
+                return false
+              }
+              row(from,'md-diagram-editing')
+            }
+          }
           for(let k=start;k<=end;k++){
             const l=doc.line(k)
             const fence=name==='FencedCode' && (k===start || k===end && /^\s*(?:~~~+|`{3,})/.test(l.text))
