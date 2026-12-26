@@ -433,6 +433,19 @@ try {
   await keys('Control+n')
   const themeNote='# 主题测试\n\n~~~python\nprint("保留这段文字")\n~~~'
   await page.keyboard.insertText(themeNote)
+  await hit('files')
+  await hit('larger')
+  const themeLayout=()=>page.evaluate(()=>{
+    const selectors=['.brand strong','.file-actions button','#sections button','.tree-item',
+      '.tab.active','#tabbar','#toolbar','#status',
+      '#modes button','.doc:not([hidden]) .cm-content','.doc:not([hidden]) .md-pre']
+    const metrics=Object.fromEntries(selectors.map(selector=>{
+      const el=document.querySelector(selector),style=getComputedStyle(el)
+      const {left,top,width,height}=el.getBoundingClientRect()
+      return [selector,{left,top,width,height,size:style.fontSize,weight:style.fontWeight,line:style.lineHeight}]
+    }))
+    return {zoom:document.querySelector('#zoom').textContent,...metrics}
+  })
   const choosePreset=name=>page.locator('#dialog label[data-preset="'+name+'"]').click()
   const finishSettings=action=>page.locator('#dialog button[value="'+action+'"]').click()
   const appearance=(target=page)=>target.evaluate(()=>{
@@ -448,8 +461,18 @@ try {
   assert.equal(vscode.theme,'vscode')
   assert.equal(vscode.scheme,'dark')
   assert.notEqual(vscode.paper,originalTheme.paper)
+  const compact=await themeLayout()
+  assert.equal(compact.zoom,'110%')
+  assert.equal(compact['.brand strong'].size,'18px')
+  assert.equal(compact['.tree-item'].size,'13px')
+  assert.deepEqual(['.tree-item','#tabbar','#toolbar','#status'].map(key=>compact[key].height),[29,38,44,25])
+  for(const preset of ['light','dark','sublime','system','vscode']){
+    await choosePreset(preset)
+    assert.deepEqual(await themeLayout(),compact,'Preview layout: '+preset)
+  }
   await finishSettings('cancel')
   assert.deepEqual(await appearance(),originalTheme)
+  assert.deepEqual(await themeLayout(),compact)
   await hit('settings')
   await choosePreset('vscode')
   await finishSettings('apply')
@@ -462,6 +485,7 @@ try {
   await choosePreset('sublime')
   await finishSettings('apply')
   const sublime=await appearance()
+  assert.deepEqual(await themeLayout(),compact)
   assert.equal(sublime.theme,'sublime')
   assert.equal(sublime.scheme,'dark')
   assert.notEqual(sublime.accent,vscode.accent)
@@ -475,14 +499,17 @@ try {
   for(const colorScheme of ['dark','light']){
     await page.emulateMedia({colorScheme})
     await page.waitForFunction(value=>document.documentElement.dataset.scheme===value,colorScheme)
+    assert.deepEqual(await themeLayout(),compact)
   }
   await hit('settings')
   await choosePreset('light')
   await finishSettings('apply')
   assert.deepEqual(await appearance(),originalTheme)
+  assert.deepEqual(await themeLayout(),compact)
+  await hit('reset')
   await hit('source')
   assert.equal((await input.locator('.cm-line').allTextContents()).join('\n'),themeNote)
-  console.log('Theme preview, cancel, quick toggle, persistence and source preservation passed.')
+  console.log('Theme layout at 110% zoom, preview, cancel, quick toggle, persistence and source preservation passed.')
   assert.deepEqual(errors,[])
   assert.deepEqual(unexpected,[])
   writeFileSync('build/ui-success.log',new Date().toISOString())

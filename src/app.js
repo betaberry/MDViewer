@@ -533,7 +533,7 @@ async function settings(){
   applyPrefs()
 }
 async function about(){
-  const choice=await modal('MDViewer 1.2.0',
+  const choice=await modal('MDViewer 1.2.1',
     '<p>适用于 Windows 的本地 Markdown 编辑器。</p><p>点击文字即可编辑。按 Ctrl + / 查看源码，按 Ctrl + Shift + V 切换到阅读视图。</p>',
     [['licenses','第三方许可'],['guide','打开示例笔记'],['cancel','关闭',true]])
   if(choice?.action==='licenses') await modal('第三方许可','<pre>'+escape(await call('licenses'))+'</pre>',[['cancel','关闭',true]])
