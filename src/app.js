@@ -8,7 +8,7 @@ import {parseGrid,startGrid} from './table.js'
 import {gridDialog} from './grid.js'
 import {largeDocument,refreshLive} from './live.js'
 import {createEditor, format, undoDepth, redoDepth, searchFor, closeSearchPanel, selected, insert, insertBlock} from './editor.js'
-import {$, say, fail, hideMenu, popup, modal, tablePicker, ask, formats, buildTools, Sidebar} from './ui.js'
+import {$, say, fail, hideMenu, popup, modal, languageDialog, tablePicker, ask, formats, buildTools, Sidebar} from './ui.js'
 
 const tabs=[]
 const prefs={side:true,sideWidth:246,theme:'light',zoom:100,width:810,font:'sans',line:1.85,...get('settings',{})}
@@ -449,10 +449,7 @@ async function pasteImage(t,file){
 async function codeLanguage({view,at,language}){
   const t=current, doc=view.state.doc
   if(!t || t.view!==view) return
-  const input=await modal('代码块语言',
-    '<label>语言<input type="text" name="language" list="languages" value="'+escape(language)+'" placeholder="纯文本"></label>'+
-    '<datalist id="languages">'+['python','javascript','typescript','html','css','json','sql','java','c','cpp','csharp','bash','go','rust','yaml','markdown','mermaid'].map(s=>'<option value="'+s+'"></option>').join('')+'</datalist>',
-    [['cancel','取消'],['apply','确定',true]],'[name=language]')
+  const input=await languageDialog(language)
   if(!tabs.includes(t) || view.state.doc!==doc) return
   view.focus()
   if(!input || input.language.trim()===language) return
@@ -514,7 +511,7 @@ async function settings(){
   applyPrefs()
 }
 async function about(){
-  const choice=await modal('MDViewer 1.1.1',
+  const choice=await modal('MDViewer 1.1.2',
     '<p>适用于 Windows 的本地 Markdown 编辑器。</p><p>点击文字即可编辑。按 Ctrl + / 查看源码，按 Ctrl + Shift + V 切换到阅读视图。</p>',
     [['licenses','第三方许可'],['guide','打开示例笔记'],['cancel','关闭',true]])
   if(choice?.action==='licenses') await modal('第三方许可','<pre>'+escape(await call('licenses'))+'</pre>',[['cancel','关闭',true]])

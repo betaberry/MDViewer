@@ -1,6 +1,6 @@
 {
   "name": "mdviewer-desktop",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "private": true,
   "description": "MDViewer · 本地 Markdown 编辑器",
   "type": "module",

@@ -223,6 +223,21 @@ span.md-picture img {max-width:min(45%,320px);vertical-align:middle}
 #dialog label {display:flex;align-items:center;justify-content:space-between;gap:18px;margin:12px 0}
 #dialog input[type=text],#dialog select {color:var(--ink);background:var(--paper);padding:6px 9px;border:1px solid var(--border);border-radius:6px;min-width:148px}
 #dialog input[type=text] {flex:1}
+#dialog:has(.language-picker) {overflow:visible}
+.language-field {display:flex;align-items:center;gap:18px}
+.language-picker {position:relative;flex:1;min-width:0}
+#dialog #language-input {width:100%;min-width:0;padding-right:40px}
+#language-toggle {position:absolute;right:3px;top:3px;bottom:3px;height:auto;padding:0 7px;color:var(--muted)}
+#language-toggle[aria-expanded=true] {color:var(--accent)}
+#language-toggle[aria-expanded=true] svg {transform:rotate(180deg)}
+#language-list {position:absolute;z-index:1;top:calc(100% + 5px);left:0;right:0;max-height:min(289px,50vh - 34px);overflow:auto;overscroll-behavior:contain;border:1px solid var(--border);border-radius:9px;box-shadow:var(--shadow);background:var(--surface);padding:4px}
+#language-list button {display:flex;justify-content:flex-start;gap:10px;width:100%;padding:0 10px}
+#language-list button[aria-selected=true] {color:var(--chosen-ink);background:var(--chosen);font-weight:600}
+#language-list button.current {box-shadow:inset 0 0 0 1px var(--accent)}
+#language-list button svg {margin-left:auto;visibility:hidden}
+#language-list button[aria-selected=true] svg {visibility:visible}
+#language-list small,.language-empty {color:var(--muted);font-size:12px}
+.language-empty {padding:9px}
 #dialog .setting-info {font-size:12px;margin:17px 0 0}
 #dialog .setting-info button {color:var(--link);height:22px}
 input {accent-color:var(--accent)}

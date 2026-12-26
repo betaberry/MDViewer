@@ -44,7 +44,7 @@ On first launch, MDViewer puts editable [sample notes](examples) in `%LOCALAPPDA
 
 ## Code blocks
 
-In **编辑** (Edit), a complete fenced code block shows the code and a language label in the lower-right corner. Click the label to change the language, or leave it blank for plain text. Press **Ctrl + /** to view and edit the original fences in Source.
+In **编辑** (Edit), a complete fenced code block shows the code and a language label in the lower-right corner. Click the label, then the arrow to browse common languages. Type to filter the list or enter a custom language. Leave the field blank for plain text. Press **Ctrl + /** to view and edit the original fences in Source.
 
 ## Diagrams and math
 

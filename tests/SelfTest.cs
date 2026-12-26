@@ -93,6 +93,11 @@ namespace MDViewer {
       const string shellBlock = "```shell\nconda clean -i\n```";
       await core.ExecuteScriptAsync("testApp.run('new');testApp.tab.view.dispatch({changes:{from:0,insert:'"+shellBlock.Replace("\n","\\n")+"'}})");
       await WaitFor("document.querySelector('.doc:not([hidden]) .md-language')?.textContent==='shell' && !testApp.tab.view.contentDOM.innerText.includes('```')","Shell code hides both fences in WebView2");
+      await core.ExecuteScriptAsync("testApp.tab.view.dom.querySelector('.md-language').click();document.getElementById('language-toggle').click()");
+      await WaitFor("document.querySelectorAll('#language-list:not([hidden]) [role=option]').length>=25 && document.querySelector('#language-list [data-lang=yaml]').offsetHeight>0","Language choices appear in the desktop app");
+      await core.ExecuteScriptAsync("document.querySelector('#language-list [data-lang=yaml]').click()");
+      await WaitFor("document.getElementById('language-input').value==='yaml' && document.getElementById('language-list').hidden","Selected YAML fills the language input");
+      await core.ExecuteScriptAsync("document.querySelector('#dialog [value=cancel]').click()");
       await WaitFor("testApp.tab.dirty","New document dirty");
       await core.ExecuteScriptAsync("testApp.run('save')");
       await WaitFor("!testApp.tab.dirty && testApp.tab.name==='new-note.md'","Save a new document");

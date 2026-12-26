@@ -90,6 +90,96 @@ export async function ask(title,text,actions){
   const choice=await modal(title,'<p>'+escape(text)+'</p>',actions)
   return choice?.action
 }
+const languages=[
+  ['','纯文本'],['python','Python'],['shell','Shell'],['javascript','JavaScript'],
+  ['typescript','TypeScript'],['yaml','YAML'],['json','JSON'],['sql','SQL'],
+  ['html','HTML'],['css','CSS'],['java','Java'],['c','C'],['cpp','C++'],['csharp','C#'],
+  ['go','Go'],['rust','Rust'],['bash','Bash'],['powershell','PowerShell'],['bat','Batch'],
+  ['markdown','Markdown'],['mermaid','Mermaid'],['xml','XML'],['toml','TOML'],['ini','INI'],
+  ['dockerfile','Dockerfile'],['diff','Diff'],['jsx','JSX'],['tsx','TSX'],['vue','Vue'],
+  ['php','PHP'],['ruby','Ruby'],['swift','Swift'],['kotlin','Kotlin'],['scala','Scala'],
+  ['dart','Dart'],['lua','Lua'],['r','R'],['matlab','MATLAB'],['latex','LaTeX']
+]
+
+export function languageDialog(language){
+  if(dialog.open) return null
+  const result=modal('代码块语言',
+    '<div class="language-field"><label for="language-input">语言</label><div class="language-picker">'+
+    '<input id="language-input" type="text" name="language" role="combobox" autocomplete="off" spellcheck="false" '+
+    'aria-controls="language-list" aria-expanded="false" aria-autocomplete="list" placeholder="纯文本" value="'+escape(language)+'">'+
+    '<button id="language-toggle" type="button" tabindex="-1" aria-label="展开常用语言" aria-controls="language-list" aria-expanded="false">'+icon('ChevronDown')+'</button>'+
+    '<div id="language-list" role="listbox" aria-label="常用语言" hidden>'+
+    languages.map(([id,label],i)=>'<button type="button" tabindex="-1" role="option" id="lang-'+i+'" data-lang="'+id+'">'+
+      label+(id!==label.toLowerCase() && id?'<small>'+id+'</small>':'')+icon('Check',15)+'</button>').join('')+
+    '<div class="language-empty" hidden>没有匹配项，可直接输入自定义语言</div></div></div></div>',
+    [['cancel','取消'],['apply','确定',true]],'#language-input')
+  const input=$('language-input'), toggle=$('language-toggle'), list=$('language-list')
+  const options=Array.from(list.querySelectorAll('[role=option]'))
+  let active=null
+  function highlight(item){
+    active?.classList.remove('current')
+    active=item
+    if(!item) return input.removeAttribute('aria-activedescendant')
+    item.classList.add('current')
+    input.setAttribute('aria-activedescendant',item.id)
+    item.scrollIntoView({block:'nearest'})
+  }
+  function expand(open){
+    list.hidden=!open
+    for(const el of [input,toggle]) el.setAttribute('aria-expanded',String(open))
+    toggle.setAttribute('aria-label',open?'收起常用语言':'展开常用语言')
+    highlight(null)
+    if(open){
+      // Opening the arrow always shows every option, even with a saved value.
+      const value=input.value.trim().toLowerCase()
+      for(const item of options){
+        item.hidden=false
+        item.setAttribute('aria-selected',String(item.dataset.lang===value))
+      }
+      list.lastElementChild.hidden=true
+      list.scrollTop=0
+      input.select()
+    }
+  }
+  function choose(item){
+    input.value=item.dataset.lang
+    expand(false)
+    input.select()
+  }
+  toggle.onmousedown=e=>e.preventDefault()
+  toggle.onclick=()=>expand(list.hidden)
+  list.onmousedown=e=>e.preventDefault()
+  for(const item of options) item.onclick=()=>choose(item)
+  input.onblur=()=>expand(false)
+  input.oninput=()=>{
+    if(list.hidden) return
+    const query=input.value.trim().toLowerCase()
+    for(const item of options){
+      item.hidden=!item.dataset.lang.includes(query) && !item.textContent.toLowerCase().includes(query)
+      item.setAttribute('aria-selected',String(item.dataset.lang===query))
+    }
+    const first=options.find(item=>!item.hidden)
+    list.lastElementChild.hidden=!!first
+    highlight(first)
+  }
+  input.onkeydown=e=>{
+    if(e.isComposing) return
+    if(e.key==='ArrowDown' || e.key==='ArrowUp'){
+      if(list.hidden) expand(true)
+      const visible=options.filter(item=>!item.hidden)
+      if(visible.length){
+        const index=active?visible.indexOf(active):e.key==='ArrowDown'?-1:0
+        highlight(visible[(index+(e.key==='ArrowDown'?1:-1)+visible.length)%visible.length])
+      }
+    } else if(!list.hidden && e.key==='Escape') expand(false)
+    else if(e.key==='Enter' && active) choose(active)
+    else return
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  return result
+}
+
 export const formats=[
   ['undo','撤销','Undo2','Ctrl+Z',0],['redo','重做','Redo2','Ctrl+Y',0],0,
   ['heading','正文',null,'Ctrl+0…6'],null,
