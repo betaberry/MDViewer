@@ -169,6 +169,10 @@ body.focus {--page-top:58px}
 #stage .cm-line:is(.md-pre,.md-grid) {font:.9em/1.65 var(--mono);background:var(--chip);padding:0 1.2em}
 #stage .cm-line.md-pre.first {border-radius:8px 8px 0 0;padding-top:.62em}
 #stage .cm-line.md-pre.last {border-radius:0 0 8px 8px;padding-bottom:.62em}
+#stage .cm-line.md-pre.first.last {border-radius:8px}
+#stage .cm-line.md-pre.md-labelled {position:relative;padding-bottom:2.05em}
+.md-language {position:absolute;right:.7em;bottom:.35em;display:block;max-width:85%;padding:0 .6em;height:1.85em;color:var(--muted);font:500 max(12px,.84em)/1.85 var(--mono);overflow:hidden;text-overflow:ellipsis;user-select:none}
+.md-language:hover:not(:disabled),.md-language:focus-visible {color:var(--chosen-ink);background:var(--chosen)}
 #stage .cm-line.md-fence {color:var(--muted);font-size:.85em}
 .md-widget {cursor:text;white-space:normal}
 .md-widget img {max-width:100%;max-height:70vh;object-fit:contain;cursor:pointer}
@@ -249,9 +253,6 @@ input {accent-color:var(--accent)}
 
 .article pre .copy-code {position:absolute;right:8px;top:7px;height:26px;font:12px var(--ui);padding:0 9px;color:var(--muted);border:1px solid var(--border);background:var(--paper);opacity:0;transition:opacity .15s}
 .article pre:hover .copy-code,.article pre .copy-code:focus-visible {opacity:1}
-.reader .article pre:not(:hover)::before {background:var(--chip)}
-.reader .article pre:hover::before {opacity:0}
-.reader .article pre[data-lang]:not([data-lang=""]) {padding-top:1.8em}
 
 .md-widget.md-diagram {margin:4px 0;cursor:text}
 .reader .diagram img {cursor:zoom-in}

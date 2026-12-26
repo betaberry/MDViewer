@@ -42,6 +42,10 @@ The interface is in Simplified Chinese. The following labels match the controls 
 
 On first launch, MDViewer puts editable [sample notes](examples) in `%LOCALAPPDATA%\MDViewer\示例笔记`. To return to them, open the **…** menu and select **关于 MDViewer** → **打开示例笔记**.
 
+## Code blocks
+
+In **编辑** (Edit), a complete fenced code block shows the code and a language label in the lower-right corner. Click the label to change the language, or leave it blank for plain text. Press **Ctrl + /** to view and edit the original fences in Source.
+
 ## Diagrams and math
 
 Choose **更多格式** → **Mermaid 图表** from the toolbar dropdown to insert a flowchart, or paste this entire block, including the backticks, into a note. In **编辑**, click the diagram to edit its source. Press Esc or move the caret outside the block to render it again. Use the expand button in the upper-right corner to zoom in.

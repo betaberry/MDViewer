@@ -446,6 +446,21 @@ async function pasteImage(t,file){
   const url=await call('pasteImage',{path:t.path,text:encoded.split(',')[1]})
   if(tabs.includes(t)) insert(t.view,'![截图]('+cleanUrl(url)+')')
 }
+async function codeLanguage({view,at,language}){
+  const t=current, doc=view.state.doc
+  if(!t || t.view!==view) return
+  const input=await modal('代码块语言',
+    '<label>语言<input type="text" name="language" list="languages" value="'+escape(language)+'" placeholder="纯文本"></label>'+
+    '<datalist id="languages">'+['python','javascript','typescript','html','css','json','sql','java','c','cpp','csharp','bash','go','rust','yaml','markdown','mermaid'].map(s=>'<option value="'+s+'"></option>').join('')+'</datalist>',
+    [['cancel','取消'],['apply','确定',true]],'[name=language]')
+  if(!tabs.includes(t) || view.state.doc!==doc) return
+  view.focus()
+  if(!input || input.language.trim()===language) return
+  const to=at+language.length
+  const value=input.language.trim() || (doc.sliceString(to,doc.lineAt(to).to).trim()?'text':'')
+  if(/[\s\x60~]/.test(value)) return say('请输入一个语言名称，例如 python。',true)
+  view.dispatch({changes:{from:at,to,insert:value},userEvent:'input.language'})
+}
 async function linkDialog(t){
   const value=selected(t.view)
   const input=await modal('插入链接',
@@ -499,7 +514,7 @@ async function settings(){
   applyPrefs()
 }
 async function about(){
-  const choice=await modal('MDViewer 1.1',
+  const choice=await modal('MDViewer 1.1.1',
     '<p>适用于 Windows 的本地 Markdown 编辑器。</p><p>点击文字即可编辑。按 Ctrl + / 查看源码，按 Ctrl + Shift + V 切换到阅读视图。</p>',
     [['licenses','第三方许可'],['guide','打开示例笔记'],['cancel','关闭',true]])
   if(choice?.action==='licenses') await modal('第三方许可','<pre>'+escape(await call('licenses'))+'</pre>',[['cancel','关闭',true]])
@@ -670,6 +685,7 @@ function contextMenu(e) {
 }
 function events(){
   $('stage').addEventListener('contextmenu',contextMenu)
+  $('stage').addEventListener('edit-code-language',e=>codeLanguage(e.detail).catch(fail))
   $('stage').addEventListener('edit-table',e=>{
     const t=current, {view,from,to,r,c}=e.detail
     if(!t || t.view!==view) return

@@ -52,7 +52,9 @@ body.export {margin:auto; color:var(--ink); background:var(--paper); padding:40p
 :is(.article,.md-table) tbody tr:last-child td {border-bottom:0}
 :is(.article,.md-table) tbody tr:nth-child(even) {background:color-mix(in srgb,var(--chip) 35%,transparent)}
 .article pre {background:var(--chip);color:var(--ink);border-radius:8px;padding:1.1em 1.35em;margin:1em 0;overflow:auto;position:relative;line-height:1.55}
-.article pre[data-lang]:not([data-lang=""])::before {content:attr(data-lang);position:absolute;right:1em;top:.62em;font:12px var(--mono);color:var(--muted)}
+.article pre[data-lang] {padding:.8em 1.1em .48em}
+.article pre[data-lang]::after {content:attr(data-lang);display:block;position:sticky;left:1.1em;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font:500 max(12px,.76em)/1.6 var(--mono);user-select:none}
+.article pre[data-lang=""]::after {content:"纯文本"}
 .article pre code {font:.9em/1.64 var(--mono);tab-size:4}
 .hljs-keyword,.hljs-built_in,.hljs-selector-class,.hljs-section,.tok-keyword {color:var(--kw)}
 .hljs-string,.hljs-regexp,.hljs-addition,.tok-string {color:var(--str)}

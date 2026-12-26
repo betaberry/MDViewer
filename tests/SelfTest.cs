@@ -90,12 +90,14 @@ namespace MDViewer {
       File.WriteAllText(saved.path,"# 外部改动");
       await core.ExecuteScriptAsync("testApp.inspect()");
       await WaitFor("!document.getElementById('changed').hidden","External edit detected on focus");
-      await core.ExecuteScriptAsync("testApp.run('new');testApp.tab.view.dispatch({changes:{from:0,insert:'uncommitted'}})");
+      const string shellBlock = "```shell\nconda clean -i\n```";
+      await core.ExecuteScriptAsync("testApp.run('new');testApp.tab.view.dispatch({changes:{from:0,insert:'"+shellBlock.Replace("\n","\\n")+"'}})");
+      await WaitFor("document.querySelector('.doc:not([hidden]) .md-language')?.textContent==='shell' && !testApp.tab.view.contentDOM.innerText.includes('```')","Shell code hides both fences in WebView2");
       await WaitFor("testApp.tab.dirty","New document dirty");
       await core.ExecuteScriptAsync("testApp.run('save')");
       await WaitFor("!testApp.tab.dirty && testApp.tab.name==='new-note.md'","Save a new document");
       var created=Files.Read(Path.Combine(Program.Storage,"new-note.md"));
-      SelfTest.Expect(created.text=="uncommitted" && created.encoding=="UTF-8","New file is plain UTF-8 on disk");
+      SelfTest.Expect(created.text==shellBlock && created.encoding=="UTF-8","Saved UTF-8 file retains both shell fences");
       await core.ExecuteScriptAsync("testApp.call('pasteImage',{path:testApp.tab.path,text:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4////fwAJ+wP9KobjigAAAABJRU5ErkJggg=='}).then(url=>window.imageLink=url)");
       await WaitFor("window.imageLink && imageLink.startsWith('new-note.assets/')","Pasted screenshot receives a relative path");
       SelfTest.Expect(Directory.GetFiles(Path.Combine(Program.Storage,"new-note.assets"),"*.png").Length==1,"Pasted bytes written to adjacent assets folder");

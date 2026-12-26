@@ -3,6 +3,7 @@ import {EditorView, Decoration, WidgetType} from '@codemirror/view'
 import {syntaxTree} from '@codemirror/language'
 import {imageHtml, render, formula} from './markdown.js'
 import {drawDiagram} from './diagrams.js'
+import {decorateCode,guardCode} from './codeblocks.js'
 
 class LiveWidget extends WidgetType {
   constructor(kind, html, from, block=false, to=from) {
@@ -63,8 +64,9 @@ export const largeDocument=doc=>doc.lines>6500 || doc.length>500000
 
 export function livePreview(getPath) {
   function paint(state,hasFocus) {
+    const fences=[]
     const doc=state.doc, sel=state.selection.main, tree=syntaxTree(state)
-    if(largeDocument(doc)) return Decoration.none
+    if(largeDocument(doc)) return {hasFocus,fences,value:Decoration.none}
     const ranges=[], math=[], skipped=[]
     const inside=(from,to)=>hasFocus && sel.from<=to && sel.to>=from
     const row=(pos,cls)=>ranges.push(Decoration.line({class:'md-row '+cls}).range(doc.lineAt(pos).from))
@@ -205,13 +207,18 @@ export function livePreview(getPath) {
           const start=doc.lineAt(from).number,end=doc.lineAt(to).number
           if(name==='FencedCode' && end>start){
             const info=n.node.getChild('CodeInfo')
-            if(info && /^mermaid(?:\s|$)/i.test(data(info.from,info.to).trim()) && n.node.getChildren('CodeMark').length===2){
+            const marks=n.node.getChildren('CodeMark')
+            if(marks.length===2 && info && /^mermaid(?:\s|$)/i.test(data(info.from,info.to).trim())){
               if(!active){
                 const body=n.node.getChildren('CodeText').map(node=>data(node.from,node.to)).join('')
                 widget(from,to,'diagram',body,true)
                 return false
               }
               row(from,'md-diagram-editing')
+            }
+            if(marks.length===2){
+              decorateCode(doc,n.node,marks,info,ranges,fences)
+              return false
             }
           }
           for(let k=start;k<=end;k++){
@@ -224,10 +231,10 @@ export function livePreview(getPath) {
       }
     }})
     for(const [a,b,tex] of math) widget(a,b,'formula',formula(tex))
-    return Decoration.set(ranges,true)
+    return {hasFocus,fences,value:Decoration.set(ranges,true)}
   }
   const field=StateField.define({
-    create:state=>({value:paint(state,false),hasFocus:false}),
+    create:state=>paint(state,false),
     update(old,tr) {
       let hasFocus=old.hasFocus, force=false
       for(const e of tr.effects){
@@ -235,9 +242,9 @@ export function livePreview(getPath) {
         if(e.is(refresh)) force=true
       }
       if(!tr.docChanged && !tr.selection && !force && hasFocus===old.hasFocus && syntaxTree(tr.startState)===syntaxTree(tr.state)) return old
-      return {hasFocus,value:paint(tr.state,hasFocus)}
+      return paint(tr.state,hasFocus)
     },
     provide:field=>EditorView.decorations.from(field,v=>v.value)
   })
-  return [field,EditorView.focusChangeEffect.of((state,focus)=>focused.of(focus))]
+  return [field,guardCode(field),EditorView.focusChangeEffect.of((state,focus)=>focused.of(focus))]
 }
